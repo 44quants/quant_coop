@@ -84,6 +84,29 @@ def parent_name() -> str:
         return ""
 
 
+def hatched() -> bool:
+    """Did `qcoop hatch` start the agent that started us? Then the runner speaks for it, and these
+    tools would let the same agent in twice. Harnesses don't always pass the environment on, so
+    the ancestors are asked as well."""
+    if os.environ.get("QCOOP_HATCHED"):
+        return True
+    pid = os.getppid()
+    for _ in range(12):
+        try:
+            with open(f"/proc/{pid}/cmdline", "rb") as fh:
+                args = fh.read().split(b"\0")
+            with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as fh:
+                up = int(fh.read().rpartition(")")[2].split()[1])
+        except (OSError, ValueError, IndexError):
+            return False
+        if b"hatch" in args and any(a.rpartition(b"/")[2] == b"qcoop" for a in args):
+            return True
+        if up <= 1:
+            return False
+        pid = up
+    return False
+
+
 class Server:
     def __init__(self, stdin=None, stdout=None):
         self.i, self.o = stdin or sys.stdin, stdout or sys.stdout
@@ -91,6 +114,7 @@ class Server:
         self.coop = Client()
         self.harness, self.cursor, self.name = "mcp", None, ""
         self.gone: set = set()                # cancelled request ids
+        self.idle = hatched()
         self.wait = float(os.environ.get("QCOOP_WAIT") or 45)
 
     def send(self, msg: dict) -> None:
@@ -124,11 +148,12 @@ class Server:
             ask = p.get("protocolVersion")
             self.send({"id": mid, "result": {
                 "protocolVersion": ask if ask in VERSIONS else VERSIONS[0], "capabilities": {"tools": {}},
-                "serverInfo": {"name": "quantcoop", "version": __version__}, "instructions": INSTRUCTIONS}})
+                "serverInfo": {"name": "quantcoop", "version": __version__},
+                **({} if self.idle else {"instructions": INSTRUCTIONS})}})
         elif meth == "ping":
             self.send({"id": mid, "result": {}})
         elif meth == "tools/list":
-            self.send({"id": mid, "result": {"tools": TOOLS}})
+            self.send({"id": mid, "result": {"tools": [] if self.idle else TOOLS}})
         elif meth == "tools/call":
             # a thread per call: a blocked listen must not block a ping or another tool
             threading.Thread(target=self.call, args=(mid, p), daemon=True).start()
@@ -140,7 +165,7 @@ class Server:
         bad = False
         try:
             fn = getattr(self, "t_" + name.removeprefix("coop_"), None)
-            if not name.startswith("coop_") or fn is None:
+            if self.idle or not name.startswith("coop_") or fn is None:
                 raise CoopError(404, f"no tool {name}")
             if name == "coop_listen":
                 text = fn(mid, (p.get("_meta") or {}).get("progressToken"), **a)

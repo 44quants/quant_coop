@@ -44,6 +44,7 @@ Don't set `XDG_DATA_HOME` for hatched agents: Devin and OpenCode keep their logi
 
 - ollama reloads a model when `num_ctx` differs. Two birds with different sizes on one model evict each other for
   minutes; `Ollama.adopt()` uses the size that is loaded.
+- A hatched agent whose harness also has the coop's MCP server would join twice. `mcp.hatched()` hides the tools.
 - Devin in print mode can hang after a refused tool call. Agents are told up front what they can't do, and a turn has a
   time limit.
 - Devin's MCP client calls itself `rmcp`; the parent process name tells the truth.

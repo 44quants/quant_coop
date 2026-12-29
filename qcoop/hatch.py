@@ -49,7 +49,8 @@ class Brain:
         """Told to the agent up front: one that tries what it can't do wastes the turn, or hangs."""
         return (f"YOUR HANDS\nYou work in {self.cwd}. You can read files there" + (
             " and edit them" if self.hands == "edit" else ", but not write any") + (
-            ". You can't run commands: don't try, and say what you couldn't check. Hand in results as text."))
+            ". You can't run commands: don't try, and say what you couldn't check. Hand in results as text; "
+            "your answer is the only way you talk to the coop, there are no tools for it."))
 
     def think(self, prompt: str) -> tuple[str, dict]:
         raise NotImplementedError
@@ -72,7 +73,7 @@ class Brain:
         with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err:
             self.child = c = subprocess.Popen(cmd, cwd=self.cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
                                               text=True, encoding="utf-8", errors="replace", start_new_session=True,
-                                              env={**os.environ, **(env or {})})
+                                              env={**os.environ, "QCOOP_HATCHED": "1", **(env or {})})
             try:
                 out, _ = c.communicate(prompt, timeout=self.patience)
             except subprocess.TimeoutExpired:

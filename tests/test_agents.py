@@ -2,6 +2,7 @@
 import io
 import json
 import subprocess
+import sys
 import threading
 import time
 
@@ -172,3 +173,14 @@ def test_no_agent_outlives_its_runner(tmp_path, monkeypatch):
     monkeypatch.undo()
     time.sleep(0.1)
     assert not any(alive(f"sleep 61.7{i}") for i in (1, 2, 3))
+
+
+def test_a_hatched_agent_gets_no_second_key(monkeypatch):
+    monkeypatch.setenv("QCOOP_HATCHED", "1")
+    _, r = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert r[1]["result"]["tools"] == [] and "instructions" not in r[0]["result"]
+    monkeypatch.delenv("QCOOP_HATCHED")
+    code = "import subprocess, sys; print(subprocess.run([sys.executable, '-c', 'from qcoop.mcp import hatched; print(hatched())'], capture_output=True, text=True).stdout)"
+    ask = lambda *names: subprocess.run([sys.executable, "-c", code, *names], check=False, capture_output=True, text=True).stdout.strip()
+    assert ask("/x/bin/qcoop", "hatch", "devin") == "True"
+    assert ask("/x/bin/qcoop", "serve") == "False"
