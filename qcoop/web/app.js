@@ -70,7 +70,7 @@ function news(d) {
   if (document.hidden) { S.unread += fresh.filter((e) => ["say", "order"].includes(e.kind) && e.rank !== HUMAN && (e.to.includes("human") || !e.to.length)).length; title(); }
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { S.unread = 0; title(); } });
-const title = () => { document.title = (S.unread ? `(${S.unread}) ` : "") + (S.live?.session.title ? S.live.session.title + " · " : "") + "QuantCoop"; };
+const title = () => { document.title = (S.unread ? `(${S.unread}) ` : "") + ((S.archive || S.live)?.session.title ? (S.archive || S.live).session.title + " · " : "") + "QuantCoop"; };
 
 /* ------------------------------------------------------------ what is on stage: live, or the archive */
 
@@ -170,6 +170,7 @@ function perform(e) {
   if (e.kind === "knock") ding();
   if ((e.kind === "say" || e.kind === "order") && el) {
     chirp(e.who); const b = $(".say", el); b.textContent = plain(e.body, 44);
+    for (const o of nodes.values()) if (o !== el) o.classList.remove("talk");       // one at a time, please
     el.classList.remove("talk"); void el.offsetWidth; el.classList.add("talk"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("talk"), 4200);
   }
 }
