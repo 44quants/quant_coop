@@ -46,7 +46,7 @@ def _tail(path: str | Path) -> list[dict]:
 
 
 def _ts(s: str) -> float:
-    return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    return datetime.fromisoformat(s).timestamp()
 
 
 def _speed(samples: list[tuple[int, float]]) -> float | None:

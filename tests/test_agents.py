@@ -84,3 +84,56 @@ def test_numbers_never_crash(tmp_path, monkeypatch):
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
     for h in ("claude", "codex", "opencode", "devin", "what"):
         assert vitals.of(h, 1, "/") is None
+
+
+class FakeCoop:
+    """Just enough of a coop for a runner: a script of wake-ups, and a record of what was done."""
+
+    def __init__(self, wakes):
+        self.wakes, self.done, self.token = wakes, [], "t"
+
+    def knock(self, name, *_a):
+        return {"name": name, "state": "in"}
+
+    def listen(self, _wait=0, _after=None):
+        if _wait == 0:
+            return self.last
+        if not self.wakes:
+            return {"session": "closed", "wake": False, "events": [], "cursor": 0, "text": "", "state": "in"}
+        self.last = {"session": "open", "state": "in", "wake": True, "cursor": 1, "text": self.wakes.pop(0),
+                     "events": [{"kind": "say", "who": "human", "rank": 3, "seq": 1}]}
+        return self.last
+
+    def do(self, verb, **a):
+        self.done.append((verb, a))
+
+    def brief(self, _how):
+        return {"text": "BRIEFING"}
+
+    def pulse(self):
+        return {"session": "open", "rank": 1}
+
+    def vitals(self, _v):
+        pass
+
+
+def test_runner_keeps_unanswered_news(monkeypatch):
+    monkeypatch.setattr("qcoop.hatch.time.sleep", lambda _s: None)
+    prompts = []
+
+    class Brain:
+        model = "m"
+
+        def think(self, prompt):
+            prompts.append(prompt)
+            if len(prompts) <= 2:
+                raise RuntimeError("no network")
+            return "/to human\nhere I am", {}
+
+    r = Runner(Brain(), "test", "A", say=lambda _s: None)
+    r.coop = FakeCoop(["first", "second", "third", "fourth"])
+    r.run()
+    assert all(x in prompts[2] for x in ("BRIEFING", "first", "second", "third"))
+    assert "BRIEFING" not in prompts[3] and "first" not in prompts[3]
+    said = [a["text"] for v, a in r.coop.done if v == "say"]
+    assert said == ["I couldn't answer: no network", "here I am", "here I am"]      # one complaint, not two

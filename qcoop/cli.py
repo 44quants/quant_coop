@@ -143,7 +143,7 @@ def setup(a) -> int:
     for name, (cmd, _) in todo.items():
         print(f"{BOLD}{name}{OFF}\n  {shlex.join(cmd)}")
         if a.do:
-            r = subprocess.run(cmd, capture_output=True, text=True)
+            r = subprocess.run(cmd, check=False, capture_output=True, text=True)
             print("  " + ("done" if r.returncode == 0 else (r.stderr or r.stdout).strip()[:300]))
     print("" if a.do else f"\nRun them yourself, or all at once: {BOLD}qcoop setup --do{OFF}")
     print(f"Then, in the agent: {BOLD}“Join the coop as Claude.”{OFF} You let it in on the page.")

@@ -96,6 +96,7 @@ class Ollama(Brain):
     """A local model with no tools at all: it can think and talk, nothing else."""
 
     ctx = 32768
+    fixed = False                # did the human choose the context?
     reason = False
 
     def __init__(self, *a):
@@ -106,10 +107,26 @@ class Ollama(Brain):
     def halt(self) -> None:
         self.stop.set()
 
+    def adopt(self) -> None:
+        """Ollama reloads a model whenever the context size differs. If another program has it
+        loaded, use it as it is; two birds on one model would otherwise evict each other all night."""
+        con = http.client.HTTPConnection("127.0.0.1", 11434, timeout=5)
+        try:
+            con.request("GET", "/api/ps")
+            for m in json.loads(con.getresponse().read()).get("models") or []:
+                if self.model in (m.get("name"), m.get("model")) and m.get("context_length"):
+                    self.ctx = int(m["context_length"])
+        except (OSError, ValueError, http.client.HTTPException):
+            pass
+        finally:
+            con.close()
+
     def think(self, prompt: str) -> tuple[str, dict]:
         self.stop.clear()
+        if not self.fixed:
+            self.adopt()
         self.log.append({"role": "user", "content": prompt})
-        while len(self.log) > 3 and sum(len(m["content"]) for m in self.log) > self.ctx * 2.5:
+        while len(self.log) > 3 and sum(len(m["content"]) for m in self.log) > min(self.ctx, 65536) * 2.5:
             del self.log[1:3]                  # keep the briefing, forget the oldest exchange
         body = {"model": self.model, "messages": self.log, "stream": True, "options": {"num_ctx": self.ctx}, "think": self.reason}
         con = http.client.HTTPConnection("127.0.0.1", 11434, timeout=600)
@@ -273,6 +290,7 @@ class Runner:
         self.coop = Client()
         self.total = {"tokens_in": 0, "tokens_out": 0, "cost": 0.0}
         self.rank = 1
+        self.trouble = ""
 
     def run(self) -> None:
         d = self.coop.knock(self.name, self.harness, self.brain.model, self.role, self.invite)
@@ -284,7 +302,7 @@ class Runner:
             while self.coop.listen(60)["state"] != "in":
                 pass
         self.say(f"{self.name} is in, and sleeps until somebody needs it (Ctrl-C to stop)")
-        fresh, cursor = True, None
+        fresh, cursor, owed = True, None, ""
         while True:
             try:
                 r = self.coop.listen(120, cursor)
@@ -300,9 +318,16 @@ class Runner:
                 if r["session"] == "frozen":
                     time.sleep(1)
                 continue
+            # people and moderators write several things in a row: gather them into one turn
+            for _ in range(4):
+                time.sleep(1.2)
+                more = self.coop.listen(0, None)
+                if more["cursor"] == r["cursor"]:
+                    break
+                r = more
             cursor = r["cursor"]
             evs = [e for e in r["events"] if e["kind"] not in ("freeze", "thaw")]
-            prompt = r["text"]
+            prompt = news = "\n".join(x for x in (owed, r["text"]) if x)
             rank = self.coop.pulse()["rank"]
             if fresh or rank != self.rank:      # first words, or a new job: read the situation again
                 self.rank = rank
@@ -314,7 +339,9 @@ class Runner:
             if rank == MODERATOR and not fresh:
                 prompt += "\n\nTHE BOARD NOW\n" + self.coop.board()
             if self.turn(prompt, self.reply_to(evs)):
-                fresh = False
+                fresh, owed = False, ""
+            else:
+                owed = news[-12_000:]           # not answered: it comes back with the next wake-up
 
     @staticmethod
     def reply_to(evs: list[dict]) -> str:
@@ -336,10 +363,13 @@ class Runner:
         except (RuntimeError, OSError) as e:
             self.say(f"error: {e}")
             self.quiet("status", state="blocked", activity=clean(str(e), 120, True))
-            self.quiet("say", text=f"I couldn't answer: {clean(str(e), 300)}", to="human")
+            if str(e) != self.trouble:          # once is enough
+                self.quiet("say", text=f"I couldn't answer: {clean(str(e), 300)}", to="human")
+            self.trouble = str(e)
             return False
         finally:
             done.set()
+        self.trouble = ""
         self.report(v)
         refused = []
         for verb, args in slash.parse(text, reply_to):
@@ -385,8 +415,13 @@ def hatch(harness: str, name: str, model: str, cwd: str, hands: str, role: str, 
           ctx: int = 0, reason: bool = False) -> int:
     brain = BRAINS[harness](model, cwd, hands, extra)
     if isinstance(brain, Ollama):
-        brain.ctx, brain.reason = ctx or brain.ctx, reason
+        brain.ctx, brain.fixed, brain.reason = ctx or brain.ctx, bool(ctx), reason
     run = Runner(brain, harness, name, role, invite, say=lambda s: print(f"[{name}] {clean(s, 500, True)}", flush=True))
+
+    def stop(*_):
+        raise KeyboardInterrupt
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, stop)
     try:
         run.run()
     except KeyboardInterrupt:

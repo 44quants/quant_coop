@@ -9,7 +9,7 @@ const INK = "#142027", CREAM = "#f6ecd8";
 const SPECIES = {
   cardinal: { say: "cardinal", back: "#c9573a", body: "#e27a50", belly: "#f3b48a", wing: "#a8432d", beak: "#f2bd4b", mask: 1, crest: "sweep" },
   owl: { say: "owl", back: "#4f8f87", body: "#6fb0a4", belly: "#d9ead8", wing: "#38706b", beak: "#f2bd4b", owl: 1 },
-  magpie: { say: "magpie", back: "#22323b", body: "#2c404b", belly: "#f6ecd8", wing: "#3e7fb0", beak: "#8c9aa0", tail: "long" },
+  magpie: { say: "magpie", back: "#4d7f9e", body: "#46606e", belly: "#fbf3e2", wing: "#5aaee0", beak: "#c3cdd0", tail: "long", cheek: "#fbf3e2", tailc: "#5aaee0" },
   kingfisher: { say: "kingfisher", back: "#2f7fc1", body: "#3f97d8", belly: "#ef8f3f", wing: "#1f5f9a", beak: "#2b3a42", crest: "spiky", bill: "long", cheek: "#f6ecd8" },
   parrot: { say: "parrot", back: "#7a5cc4", body: "#9377dc", belly: "#d9cdf5", wing: "#5b3fa3", beak: "#f3d9a0", bill: "hook", crest: "fan", crestc: "#f2bd4b", tail: "long" },
   hummingbird: { say: "hummingbird", back: "#2f9b78", body: "#46bd93", belly: "#e8f3dc", wing: "#1f7a64", beak: "#33444c", bill: "needle", throat: "#e2557f", small: 1 },
@@ -25,7 +25,7 @@ const RULES = [[/bielik|eagle/, "eagle"], [/qwen/, "parrot"], [/gemma|gemini/, "
 const SCARF = ["#e8b84a", "#7cc3d8", "#e58aa0", "#9ccf7a", "#c9a2ec", "#f09a5c", "#7fd4b8", "#f4e4c1"];
 
 export function species(b) {
-  const own = { claude: "cardinal", codex: "owl", devin: "kingfisher" }[b.harness];
+  const own = { claude: "cardinal", codex: "owl", devin: "kingfisher", opencode: "magpie" }[b.harness];
   if (own) return own;
   const t = `${b.model || ""} ${b.harness || ""} ${b.name || ""}`.toLowerCase();
   for (const [re, sp] of RULES) if (re.test(t)) return sp;

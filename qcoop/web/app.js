@@ -183,7 +183,7 @@ const until = (ts) => { const m = Math.max(0, Math.round((ts - now()) / 60)); re
 const ago = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 function gauge(label, left, tip, cls = "") {
-  return h("div", { class: "gauge " + cls + (left < 12 ? " low" : left < 35 ? " mid" : ""), title: tip }, h("span", {}, label), h("i", {}, h("b", { vars: { "--w": Math.max(0, Math.min(100, left)) + "%" } })), h("em", {}, Math.round(left) + "%"));
+  return h("div", { class: "gauge " + cls + (left < 12 ? " low" : left < 35 ? " mid" : ""), title: tip }, h("span", {}, label), h("i", {}, h("b", { vars: { "--w": Math.max(0, Math.min(100, left)) + "%" } })), h("em", {}, Math.round(left) + "%", h("small", {}, " left")));
 }
 function cards(flock, v, ro) {
   const row = [...flock].sort((a, b) => b.rank - a.rank);
