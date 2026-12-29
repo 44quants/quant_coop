@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-LINE = re.compile(r"/(to|claim|progress|submit|block|propose|task|accept|return|drop|order|ack|quiet)\b[ \t:]*(.*)\Z")
+LINE = re.compile(r"/(to|claim|progress|submit|block|propose|task|assign|accept|return|drop|order|ack|quiet)\b[ \t:]*(.*)\Z")
 FENCE = re.compile(r"\s*(```|~~~)")
 
 HOW = """\
@@ -28,6 +28,7 @@ so never write that you will do something later, wait or check back."""
 HOW_MOD = """
 You are the moderator, so you also have:
 /task @NAME TITLE   give NAME a task; below: the brief, with a clear finish line
+/assign N @NAME     give an existing task to somebody else
 /accept N           task N is done (or: this idea becomes a task)
 /return N           task N needs more work; below: what exactly
 /drop N             task N is not needed
@@ -73,6 +74,10 @@ def parse(text: str, reply_to: str = "") -> list[tuple[str, dict]]:
                 out.append(("task", {"do": "add", "to": m[1], "title": m[2], "brief": body}))
             else:
                 out.append(("task", {"do": "add", "title": arg, "brief": body}))
+        elif cmd == "assign":
+            n, rest = _num(arg)
+            if n is not None:
+                out.append(("task", {"do": "assign", "id": n, "to": rest.split(" ")[0].strip("@,.:"), "note": body}))
         elif cmd == "order":
             out.append(("order", {"text": "\n".join(x for x in (arg, body) if x)}))
         elif cmd == "ack":

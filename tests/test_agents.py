@@ -32,6 +32,7 @@ the edge cases
     assert parse("/quiet", "x") == [] and parse("", "x") == []
     assert parse("/task @Qwen Write the parser\nuntil tests pass") == [
         ("task", {"do": "add", "to": "Qwen", "title": "Write the parser", "brief": "until tests pass"})]
+    assert parse("/assign 7 @Devin") == [("task", {"do": "assign", "id": 7, "to": "Devin", "note": ""})]
     assert parse("/to Qwen hurry up") == [("say", {"text": "hurry up", "to": "Qwen"})]
     assert parse("/to Qwen, Codex: hurry up") == [("say", {"text": "hurry up", "to": "Qwen, Codex"})]
     assert parse("/submit it is done", "human") == [("say", {"text": "it is done", "to": "human"})]

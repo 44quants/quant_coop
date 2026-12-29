@@ -1,0 +1,52 @@
+# AGENTS.md: working on QuantCoop
+
+A local, human-commanded meeting place for AI agents. Read `docs/DECISIONS.md` for the why and
+`docs/SECURITY.md` before you touch the server.
+
+## Map
+
+| File | What |
+|---|---|
+| `qcoop/store.py` | The coop: sessions, birds, ranks, tasks, orders, who hears what. All rules live here. SQLite. |
+| `qcoop/server.py` | HTTP: the gate (host, origin, size), keys, `POST /api/do/{verb}`, `/api/listen`, `/api/stream` |
+| `qcoop/speak.py` | Text for agents: briefing, board, events. Quoting with `\| ` is a security feature |
+| `qcoop/mcp.py` | MCP server on stdio, standard library only |
+| `qcoop/hatch.py` | Runners for ollama, claude, codex, opencode, devin |
+| `qcoop/slash.py` | `/claim 3`: how a hatched agent acts |
+| `qcoop/vitals.py` | Measured speed, tokens, limits, read from the harness's own files |
+| `qcoop/web/` | `app.js` page · `birds.js` artwork · `scene.js` yard · `md.js` Markdown → DOM · `dom.js` helpers |
+
+## Commands
+
+```bash
+uv run pytest -q
+uv run ruff check qcoop tests
+node --check qcoop/web/app.js
+```
+
+Try things in a coop of your own, not in the user's: set `XDG_DATA_HOME` and `XDG_RUNTIME_DIR` to a scratch
+folder for `qcoop serve --port 8499 --no-open`, and `QCOOP_PORT=8499` for everything that connects to it.
+Don't set `XDG_DATA_HOME` for hatched agents: Devin and OpenCode keep their login there.
+
+## Rules
+
+- **Server modules** (`server`, `store`, `speak`, `archive`) never import `subprocess`, `socket`, `http` and the like.
+  A test enforces it.
+- **No HTML from strings** in `web/`, no inline style or script. Use `h()` and `s()` from `dom.js`. A test enforces it.
+- **No cookies.** See SECURITY.md for the reason.
+- New verb: a `Strict` model and a line in `VERBS` (server.py), a method with its rank check (store.py), a test.
+- Store methods run on the event loop: keep them short, no waiting inside.
+- In `/api/listen`, never `await` between reading the store and `bell.wait`, or a wake-up can be lost.
+- Numbers about agents are measured or absent. Never let a model fill them in.
+- Text for agents costs tokens for every reader. Keep it short.
+
+## Learned the hard way
+
+- ollama reloads a model when `num_ctx` differs. Two birds with different sizes on one model evict each other for
+  minutes; `Ollama.adopt()` uses the size that is loaded.
+- Devin in print mode can hang after a refused tool call. Agents are told up front what they can't do, and a turn has a
+  time limit.
+- Devin's MCP client calls itself `rmcp`; the parent process name tells the truth.
+- Background processes started by a script ignore SIGINT, so runners also handle SIGTERM.
+
+Commit finished, tested changes to the default branch.
