@@ -43,7 +43,7 @@ canvas { image-rendering: pixelated; }
 #top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding: 9px 16px 0; }
 #who { min-width: 0; display: flex; align-items: center; gap: 16px; }
 .brand { font: 22px/1 var(--pix); color: var(--white); display: flex; gap: 8px; align-items: center; flex: none; }
-.brand i { font-style: normal; color: var(--cyan); }
+.brand i { font-style: normal; color: var(--cyan); } .logo { color: inherit; text-decoration: none; padding: 4px 0; } .logo:hover { text-shadow: 0 0 12px var(--cyan); } .logo:hover i { color: var(--ice); }
 .now { min-width: 0; border-left: 1px solid var(--line2); padding-left: 16px; }
 .now h1 { font-size: 16.5px; line-height: 1.2; color: var(--ice); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .now .bare { font: inherit; color: inherit; } .now h1 .bare:hover { color: var(--white); text-decoration: underline; text-underline-offset: 4px; }
 .now h1, .goal { width: fit-content; max-width: 100%; background: #04080cd9; }
@@ -208,7 +208,7 @@ dl { margin: 0; font-size: 13px; } dl div { display: flex; justify-content: spac
   .need { flex-wrap: wrap; } .sess { grid-template-columns: 70px minmax(0, 1fr) 30px; } .heads { display: none; } body:not(.ro) #tape { display: none; } .goal { max-width: 100%; } #top { padding-inline: 12px; gap: 10px; } #controls { gap: 5px; }
 }
 @media (max-width: 640px) {
-  .brand > b { display: none; } .now { border: 0; padding: 0; } #who { gap: 8px; } .order { grid-template-columns: 62px minmax(0, 1fr); gap: 10px; } .order.exec header { font-size: 22px; }
+  .brand > .logo { display: none; } .now { border: 0; padding: 0; } #who { gap: 8px; } .order { grid-template-columns: 62px minmax(0, 1fr); gap: 10px; } .order.exec header { font-size: 22px; }
   .msg { grid-template-columns: 74px minmax(0, 1fr); gap: 5px 8px; } .msg .in { display: contents; } .msg .pic { margin-left: -6px; } .msg header { align-content: center; } .msg :is(.md, .more), .msg.same .in > * { grid-column: 1 / -1; } .ev.task { grid-template-columns: 26px minmax(0, 1fr); }
   .mission { grid-template-columns: minmax(0, 1fr); } .mission > .disc { display: none; } #tape .names { display: none; } .chip.decree { margin-left: 0; }
 }

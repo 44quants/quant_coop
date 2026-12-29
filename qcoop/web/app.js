@@ -135,7 +135,7 @@ function render(force) {
 function top(v, ro) {
   const s = v.session;
   put($("#who"),
-    h("div", { class: "brand" }, h("b", {}, "Quant", h("i", {}, "Coop")), s.state === "frozen" ? h("span", { class: "pill ice" }, "frozen") : s.state === "closed" && !ro ? h("span", { class: "pill" }, "end of line") : null, ro ? h("span", { class: "pill" }, S.cut !== null ? "replay" : "archive") : null),
+    h("div", { class: "brand" }, h("a", { class: "logo", href: "#/", "aria-label": "QuantCoop, to the Grid", title: "To the Grid", onclick: () => $("#tabs [data-tab=talk]").click() }, h("b", {}, "Quant", h("i", {}, "Coop"))), s.state === "frozen" ? h("span", { class: "pill ice" }, "frozen") : s.state === "closed" && !ro ? h("span", { class: "pill" }, "end of line") : null, ro ? h("span", { class: "pill" }, S.cut !== null ? "replay" : "archive") : null),
     h("div", { class: "now" }, h("h1", {}, ro ? s.title : h("button", { class: "bare", title: "Change title and goal", onclick: goalDialog }, s.title)),
       h("p", { class: "goal" }, s.goal ? h("button", { class: "bare", title: `The goal\n${plain(s.goal, 420)}`, onclick: ro ? () => jump(v.events.findLast((e) => e.kind === "goal")?.seq) : goalDialog }, plain(s.goal, 260)) : ro ? "" : h("button", { class: "bare hint", onclick: goalDialog }, "What is the goal? Set it, and every agent hears it."))));
   const btn = (ic, t, fn, cls = "", tip = "") => h("button", { type: "button", class: "ctl " + cls, onclick: fn, "aria-label": t, title: tip || null }, icon(ic), h("span", {}, t));
