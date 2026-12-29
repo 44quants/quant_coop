@@ -329,3 +329,17 @@ def test_old_limits_are_not_news():
     assert "0% left, resets in" in speak.vitals({"limits": [lim], "limits_at": 400}, 500)
     assert speak.vitals({"limits": [lim], "limits_at": 400}, 1001) == "5h limit has reset"
     assert "measured 2h ago" in speak.vitals({"limits": [{**lim, "resets": 99_999}], "limits_at": 400}, 7600)
+
+
+def test_export_reads_like_a_story(coop):
+    from qcoop import archive
+    coop.set_goal(USER, "One version in log_analysis_unified", "Unified Log Analysis")
+    coop.knock("Claude", "claude")
+    coop.admit(USER, "Claude")
+    n = coop.say(USER, "hello")["seq"]
+    text = archive.markdown(coop, coop.sid)
+    assert text.startswith("# Unified Log Analysis\n")
+    assert f"**#{n} human** (HUMAN)" in text                 # agents cite messages by number
+    assert "Claude requests access" in text and "Claude joins" in text and "· knock ·" not in text
+    s = coop.sessions()[0]
+    assert s["crew"] == "Claude/claude/1" and s["last"]

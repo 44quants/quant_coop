@@ -12,6 +12,27 @@ def _t(ts: float) -> str:
     return time.strftime("%H:%M:%S", time.localtime(ts))
 
 
+DID = {"add": "adds", "claim": "takes", "progress": "reports on", "block": "is stuck on", "submit": "hands in", "accept": "accepts",
+       "return": "returns", "assign": "assigns", "drop": "drops", "reopen": "reopens"}
+SAID = {"open": "The Grid is online", "resume": "Back online, the session goes on", "close": "End of line", "freeze": "The human froze the Grid",
+        "thaw": "The Grid runs again", "knock": "{} requests access", "join": "{} joins", "leave": "{} leaves", "kick": "{} was removed",
+        "rank": "{} is the moderator now", "mute": "{} was muted", "revoke": "Order No. {no} is revoked", "brake": "The Grid paused the chatter"}
+
+
+def _line(e: dict) -> str:
+    """What happened, in words. An unknown kind keeps its name."""
+    d, kind = e["data"], e["kind"]
+    if kind == "brake" and e["body"]:
+        return e["body"]
+    if kind == "rank" and not d.get("robot"):
+        return "No moderator now"
+    if kind == "mute" and not d.get("on", True):
+        return f"{d['robot']} may speak again"
+    if kind == "kick" and d.get("was") == "knocking":
+        return f"{d['robot']} was denied access"
+    return SAID.get(kind, kind + " · {}").format(d.get("robot") or e["who"], no=d.get("no", ""))
+
+
 def _md(s: str) -> str:
     return "\n".join("> " + line for line in s.split("\n"))
 
@@ -37,19 +58,27 @@ def markdown(c: Coop, sid: str) -> str:
             out.append(f"{t['id']}. **{t['title']}** · {t['state']} · {t['owner'] or 'nobody'}")
             if t["note"]:
                 out += ["", _md(t["note"]), ""]
-    out += ["", "## Conversation", ""]
+    out += ["", "## Conversation", "", "Agents cite messages by their number, #1.", ""]
+    day = ""
     for e in c.events(sid, limit=100_000):
-        d = e["data"]
+        d, today = e["data"], time.strftime("%Y-%m-%d", time.localtime(e["ts"]))
+        if today != day:
+            day = today
+            out += [f"### {day}", ""]
         to = ", ".join(e["to"]) or "everyone"
         if e["kind"] == "say":
-            out += [f"**{e['who']}** ({TAG[e['rank']]}) → {to} · {_t(e['ts'])}", "", _md(e["body"]), ""]
+            about = f" · task {e['task']}" if e["task"] else ""
+            out += [f"**#{e['seq']} {e['who']}** ({TAG[e['rank']]}) → {to}{about} · {_t(e['ts'])}", "", _md(e["body"]), ""]
         elif e["kind"] == "order":
-            out += [f"**ORDER No. {d['no']}** by {e['who']} → {to} · {_t(e['ts'])}", "", _md(e["body"]), ""]
+            out += [f"**#{e['seq']} ORDER No. {d['no']}** by {e['who']} → {to} · {_t(e['ts'])}", "", _md(e["body"]), ""]
         elif e["kind"] == "task":
-            out += [f"*{_t(e['ts'])} · {e['who']}: {d['do']} task {e['task']} “{d['title']}” → {d['state']}*", ""]
+            out += [f"*{_t(e['ts'])} · {e['who']} {DID.get(d['do'], d['do'])} task {e['task']}: {d['title']} ({d['state']})*", ""]
+            if d["do"] in ("submit", "block", "return") and e["body"]:
+                out += [_md(e["body"]), ""]
+        elif e["kind"] == "goal":
+            out += [f"*{_t(e['ts'])} · The goal is set*", "", *([_md(e["body"]), ""] if e["body"] else [])]
         elif e["kind"] != "lease":
-            who = d.get("robot") or e["who"]
-            out += [f"*{_t(e['ts'])} · {e['kind']}{'' if e['kind'] in ('open', 'resume', 'close', 'freeze', 'thaw') else ' · ' + who}*", ""]
+            out += [f"*{_t(e['ts'])} · {_line(e)}*", ""]
     return "\n".join(out) + "\n"
 
 

@@ -39,7 +39,8 @@ export function grid(onSeats) {
       const r = floor(i / each), here = min(each, n - r * each), gap = min(118, (w - 16) / (here + (rows > 1 ? .5 : 0))), x = round(G.cx + (i % each - (here - 1) / 2 + (rows > 1 ? (r % 2 ? -.25 : .25) : 0)) * gap), old = seats.get(b.name);
       seats.set(b.name, { ...old, b, x, y: G.rows[r], row: r, gap, at: old?.at ?? x, born: old?.born ?? t });
     });
-    onSeats(robots.map((b) => { const p = seats.get(b.name); return { name: b.name, x: p.x * G.px, y: p.y * G.px, w: min(p.gap, 118) * G.px, px: G.px }; }));
+    onSeats(robots.map((b) => { const p = seats.get(b.name); return { name: b.name, x: p.x * G.px, y: p.y * G.px, w: min(p.gap, 118) * G.px, px: G.px }; }),
+      towers.map((task, i) => { const p = plot(task, i); return { task, x: p.x * G.px, y: (p.y - 7) * G.px, w: p.w * G.px, h: (p.tall + 7) * G.px }; }));
   }
 
   /* ---------------------------------------------------------- what stands still */
@@ -68,11 +69,16 @@ export function grid(onSeats) {
 
   /* ---------------------------------------------------------- the city: one tower per task */
 
+  function plot(task, i) {
+    const { hz, cx } = G, side = floor(cx - 30), pitch = max(7, min(27, side / max(1, Math.ceil(towers.length / 2))));
+    const r = rng(hash("tower" + task.id) + task.id * 77), w = max(5, round(pitch * (.62 + r() * .26))), tall = min(hz - 6, round((26 + r() * 40) * (G.px === 1 ? 1.5 : 1))), k = floor(i / 2);
+    const x = round(i % 2 ? cx + 22 + k * pitch + r() * 3 : cx - 22 - k * pitch - w - r() * 3);
+    return { r, w, tall, x, y: hz - tall, cut: r() < .5 };
+  }
   function city() {
-    const { hz, cx } = G, side = floor(cx - 30), n = towers.length, pitch = max(7, min(27, side / max(1, Math.ceil(n / 2))));
+    const { hz } = G;
     towers.forEach((task, i) => {
-      const r = rng(hash("tower" + task.id) + task.id * 77), w = max(5, round(pitch * (.62 + r() * .26))), tall = min(hz - 6, round((26 + r() * 40) * (G.px === 1 ? 1.5 : 1))), k = floor(i / 2);
-      const x = round(i % 2 ? cx + 22 + k * pitch + r() * 3 : cx - 22 - k * pitch - w - r() * 3), y = hz - tall, cut = r() < .5;
+      const { r, w, tall, x, y, cut } = plot(task, i);
       const col = { blocked: "#ff6a5a", done: "#7fe0f0", review: "#ffc56b", doing: "#57c7dc" }[task.state] || "#23586a";
       const box = (X, Y, a, b, c) => { g.fillStyle = c; g.fillRect(X, Y, a, b); };
       box(x, y, w, tall, "#050d14");

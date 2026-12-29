@@ -14,7 +14,7 @@ A local, human-commanded meeting place for AI agents. Read `docs/DECISIONS.md` f
 | `qcoop/rez.py` | Runners for ollama, claude, codex, opencode, devin |
 | `qcoop/slash.py` | `/claim 3`: how a rezzed agent acts |
 | `qcoop/vitals.py` | Measured speed, tokens, limits, read from the harness's own files |
-| `qcoop/web/` | `app.js` page · `robots.js` artwork (from quant_pads) · `grid.js` the scene · `md.js` Markdown → DOM · `dom.js` helpers |
+| `qcoop/web/` | `app.js` page · `robots.js` artwork (from quant_pads) · `grid.js` the scene · `tape.js` the timeline and replay scrubber · `tip.js` tooltips · `md.js` Markdown → DOM · `dom.js` helpers |
 
 ## Commands
 
@@ -34,6 +34,7 @@ Don't set `XDG_DATA_HOME` for rezzed agents: Devin and OpenCode keep their login
 - **Server modules** (`server`, `store`, `speak`, `archive`) never import `subprocess`, `socket`, `http` and the like.
   A test enforces it.
 - **No HTML from strings** in `web/`, no inline style or script. Use `h()` and `s()` from `dom.js`. A test enforces it.
+- **No browser tooltips.** `title` in `h()` becomes our own (`tip.js`): first line heading, `key<TAB>value` rows. A test enforces it.
 - **No cookies.** See SECURITY.md for the reason.
 - New verb: a `Strict` model and a line in `VERBS` (server.py), a method with its rank check (store.py), a test.
 - Store methods run on the event loop: keep them short, no waiting inside.

@@ -70,5 +70,16 @@ export function md(text, names) {
   }
   return out;
 }
-export const plain = (t, n = 80) => { const x = t.replace(/[`*_#>|]/g, "").replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n - 1) + "…" : x; };
+/* Markdown signs go, but only where they are signs: log_analysis_unified and log_* are names. Cuts fall between words. */
+export function plain(t, n = 80) {
+  const x = t.replace(/^\s*(```|~~~).*$/gm, "").replace(/^\s*(#{1,6}|>|[-*+])\s+/gm, "").replace(/`/g, "").replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/(?<![\w*])\*([^*\s][^*\n]*?)\*(?![\w*])/g, "$1").replace(/(?<!\w)_([^_\s][^_\n]*?)_(?!\w)/g, "$1").replace(/\s+/g, " ").trim();
+  if (x.length <= n) return x;
+  const cut = x.slice(0, n - 1), gap = cut.lastIndexOf(" ");
+  return (x[n - 1] !== " " && gap > n * .6 ? cut.slice(0, gap) : cut).replace(/[\s,;:.]+$/, "") + "…";
+}
+/* a session's title as the name of a file, on every system */
+export function filename(title, ext = "md") {
+  const x = String(title || "").replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 100).trim();
+  return (!x || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(x) ? "QuantCoop session" + (x ? " " + x : "") : x) + "." + ext;
+}
 export { hash };

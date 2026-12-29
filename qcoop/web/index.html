@@ -7,7 +7,7 @@
 <title>QuantCoop</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/style.css">
-<link rel="modulepreload" href="/dom.js"><link rel="modulepreload" href="/robots.js"><link rel="modulepreload" href="/grid.js"><link rel="modulepreload" href="/md.js">
+<link rel="modulepreload" href="/dom.js"><link rel="modulepreload" href="/robots.js"><link rel="modulepreload" href="/grid.js"><link rel="modulepreload" href="/md.js"><link rel="modulepreload" href="/tape.js"><link rel="modulepreload" href="/tip.js">
 </head>
 <body>
 <header id="grid" aria-label="The Grid">
@@ -24,6 +24,7 @@
   <aside id="crew" aria-label="Agents in detail"></aside>
   <section id="talk" aria-label="Conversation">
     <div id="log" tabindex="0" role="log"></div>
+    <div class="hook"><button id="latest" type="button" hidden></button></div>
     <div id="needs"></div>
     <form id="composer" autocomplete="off"></form>
   </section>

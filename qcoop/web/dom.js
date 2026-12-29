@@ -13,6 +13,7 @@ export function h(tag, props = {}, ...kids) {
   for (const [k, v] of Object.entries(props || {})) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "class") el.className = v;
+    else if (k === "title") { el.dataset.tip = v; if (tag === "button" || tag === "a") el.setAttribute("aria-description", v); }     // see tip.js
     else if (k === "data") Object.assign(el.dataset, v);
     else if (k === "vars") for (const [n, x] of Object.entries(v)) el.style.setProperty(n, x);
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
@@ -39,6 +40,7 @@ const ICONS = {
   plus: "M10 4v12M4 10h12", more: "M4 10h.01M10 10h.01M16 10h.01", send: "M10 16V4M5 9l5-5 5 5",
   book: "M3 4.5c2.5-1 5-.8 7 .8 2-1.6 4.5-1.800 7-.8v11c-2.500-1-5-.8-7 .8-2-1.600-4.500-1.800-7-.8zM10 5.300v11", check: "M4 10.500l4 4 8-9",
   back: "M12 4l-6 6 6 6", copy: "M7 7V3.500h9.500V13H13M3.500 7H13v9.500H3.500z", play: "M6 4l10 6-10 6z", pause: "M7 4v12M13 4v12",
+  down: "M10 4v12M5 11l5 5 5-5", replay: "M4 10a6 6 0 106-6H5M8 1L5 4l3 3", power: "M10 3v7M6 5.500a6 6 0 108 0", link: "M8 4H4v12h12v-4M11 4h5v5M16 4l-7 7", sound: "M3 8v4h3l4 3V5L6 8zM13 7.500q2 2.500 0 5M15.500 5q4 5 0 10",
   moon: "M16 12.500A7 7 0 018 4a6.500 6.500 0 108 8.500z", bell: "M5 13V9a5 5 0 0110 0v4l1.500 2h-13zM8.500 17h3", x: "M5 5l10 10M15 5L5 15",
 };
 export const icon = (n) => s("svg", { viewBox: "0 0 20 20", class: "ico", "aria-hidden": "true" },

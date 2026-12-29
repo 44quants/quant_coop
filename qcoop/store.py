@@ -238,9 +238,10 @@ class Coop:
     def sessions(self) -> list[dict]:
         return self._q("""SELECT s.id, s.title, s.goal, s.state, s.created, s.closed, s.touched,
             (SELECT count(*) FROM events e WHERE e.session=s.id AND e.kind IN('say','order')) AS messages,
+            (SELECT max(ts) FROM events e WHERE e.session=s.id AND e.kind IN('say','order','task','goal')) AS last,
             (SELECT count(*) FROM tasks t WHERE t.session=s.id AND t.state='done') AS done,
             (SELECT count(*) FROM tasks t WHERE t.session=s.id AND t.state!='dropped') AS tasks,
-            (SELECT group_concat(b.name || '/' || b.harness, ',') FROM robots b
+            (SELECT group_concat(b.name || '/' || b.harness || '/' || b.rank, ',') FROM robots b
                WHERE b.session=s.id AND b.state!='knocking') AS crew
             FROM sessions s ORDER BY s.created DESC LIMIT 500""")
 

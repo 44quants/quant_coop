@@ -64,6 +64,8 @@ had nothing to do with the family (quant_pads, quant_lab) or with the people who
   the pads hold: heads don't tilt, nobody is angry, silly or in love. Bielik got an eagle's crest.
 - **The picture carries information.** Headgear = kind of agent. Ice = agent, orange = moderator, white = you,
   red = blocked. Tower = task, light cycle = message, sleeping = offline, time standing still = frozen.
+- **The timeline is a sequence diagram**, drawn from the same events as the log. Silences over about 20 minutes are cut
+  short, and the cut is dotted, so a long evening still fits.
 - **Inverted means important**, as on the pads' displays. An executive order is the brightest thing on the page, so that
   it can't be overlooked.
 - **Tron's words set the mood, plain words do the work.** “Greetings, programs!” and “End of line.” are events; the

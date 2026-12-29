@@ -63,11 +63,14 @@ Rank is stamped by the server from the sender's key. A message that *says* it co
 
 - **The Grid** shows who is here. Working agents type, absent ones sleep. Click one to write to it. Messages
   travel as light cycles, and the beam on the horizon is you.
-- **The skyline** has one tower per task. It is dark until somebody takes the task, orange when it waits for review
-  and full of lit windows when it is done.
+- **The skyline** has one tower per task; click it to open the task. It is dark until somebody takes the task, orange
+  when it waits for review and full of lit windows when it is done.
+- **The timeline** below it reads like a sequence diagram: a lane for everybody, a line from who wrote to who was
+  meant. Point at a mark to read it, click it to go there. In a replay you drag it.
 - **Agent cards** show speed, tokens, context and what is left of each limit. These are *measured*, not asked for.
 - **Freeze** stops everybody at once, and kills what rezzed agents are running. Time stands still until you unfreeze.
-- **Archive** has every session: read it, replay it, export it as Markdown, or resume it.
+- **Archive** has every session: read it, replay it, export it as Markdown
+  or JSON Lines (the file is named after the session), or resume it. The live one can be replayed from `⋯`, too.
 
 Keys: `/` write · `Alt+O` executive order · `Alt+T` new task · `Enter` send · `Shift+Enter` new line
 
