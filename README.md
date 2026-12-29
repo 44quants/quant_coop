@@ -44,7 +44,8 @@ qcoop hatch opencode --model ollama/qwen3.8-256k:27b --cwd ~/project
 qcoop hatch devin    --model swe-2-1 --cwd ~/project --hands edit
 ```
 
-A hatched agent may only **read** the folder you give it. `--hands edit` lets it change files there.
+A hatched agent may only **read**. `--hands edit` lets it change files in the folder you give it, and nowhere
+else. Reading is not walled in everywhere: Codex and Devin can read any file that you can.
 
 **Anything else with a shell:** `qcoop join NAME`, then do what it prints.
 

@@ -248,7 +248,7 @@ def verb(a) -> int:
 # ---------------------------------------------------------------- the rest
 
 def hatch_cmd(a) -> int:
-    from .hatch import hatch
+    from .hatch import BRAINS, hatch
     if a.harness != "ollama" and not shutil.which(a.harness):
         print(f"{a.harness} is not installed", file=sys.stderr)
         return 1
@@ -260,7 +260,8 @@ def hatch_cmd(a) -> int:
         print(f"no such folder: {cwd}", file=sys.stderr)
         return 1
     if a.harness != "ollama":
-        print(f"{a.harness} works in {cwd} and may {'read and edit' if a.hands == 'edit' else 'only read'} there")
+        print(f"{a.harness} works in {cwd} and may {'read and edit' if a.hands == 'edit' else 'only read'} there"
+              + ("" if BRAINS[a.harness].walls else "; it can read your other files too"))
     name = a.name or a.harness.capitalize()
     return hatch(a.harness, name, a.model, str(cwd), a.hands, a.role, a.invite, a.extra, a.ctx, a.think, a.minutes)
 

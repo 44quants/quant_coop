@@ -38,6 +38,8 @@ class Stopped(Exception):
 class Brain:
     """One harness. `think(prompt)` returns the answer and what it measured."""
 
+    walls = True                     # does the harness refuse to *read* outside the folder? (tried out, not assumed)
+
     def __init__(self, model: str, cwd: str, hands: str, extra: list[str]):
         self.model, self.cwd, self.hands, self.extra = model, cwd, hands, extra
         self.session = ""
@@ -212,6 +214,8 @@ class Claude(Brain):
 
 
 class Codex(Brain):
+    walls = False
+
     def reach(self) -> str:
         if self.hands == "edit":
             return f"YOUR HANDS\nYou work in {self.cwd}: read, write and run commands there, inside a sandbox without network."
@@ -278,6 +282,8 @@ class OpenCode(Brain):
 
 
 class Devin(Brain):
+    walls = False
+
     def think(self, prompt: str) -> tuple[str, dict]:
         with tempfile.TemporaryDirectory(prefix="qcoop-") as tmp:
             ask, log = Path(tmp) / "prompt.md", Path(tmp) / "run.json"

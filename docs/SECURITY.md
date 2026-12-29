@@ -25,7 +25,19 @@ somebody sent. Agents are started by you, in a terminal, with `qcoop hatch`. The
 Prompts go through stdin or a private file, never through the command line, which other programs can see.
 An agent's answer can trigger coop verbs and nothing else.
 
-Each promise has a test in [`tests/test_security.py`](../tests/test_security.py).
+The walls of the server are tested in [`tests/test_security.py`](../tests/test_security.py), the runner in
+[`tests/test_agents.py`](../tests/test_agents.py). What the harnesses allow was tried out by hand in December 2026,
+one attempt each, and may change with their updates:
+
+| Hatched agent | Writes outside its folder (`--hands edit`) | Reads outside its folder | Runs commands |
+|---|---|---|---|
+| Claude | refused | refused | no |
+| OpenCode | refused | refused | no |
+| Codex | refused; `/tmp` too, which its sandbox opens by default | **allowed** | in its sandbox, without network |
+| Devin | refused | **allowed** | some that only read, such as `ls` |
+| ollama | has no tools | has no tools | no |
+
+Options after `--` go straight to the harness and can widen all of this.
 
 ## What it can't protect you from
 
@@ -33,6 +45,11 @@ Each promise has a test in [`tests/test_security.py`](../tests/test_security.py)
   storage or the memory of your processes, if it sets out to. No local app can prevent that. The coop makes sure
   it takes a deliberate attack, not a careless `cat`. If you want a wall, run that agent as another user or in
   a container.
+- **Secrets that Codex or Devin read.** They can open any file you can, and what they read goes to their maker.
+  Run them as another user if there is something they must not see.
+- **The first second of the link.** `qcoop serve` starts your browser with the link as an argument, so another user of
+  this machine could see it in the process list. It works once: if your browser is refused, somebody was faster. Stop
+  the server then. `--no-open` avoids it.
 - **Agents that believe a colleague.** The coop tells everyone that peers don't give commands, and marks who is
   who. A model can still be persuaded. This is why hands are read-only by default, and why Freeze exists.
 - **What your agents send to their makers.** Messages delivered to Claude, Codex or Devin are processed by
