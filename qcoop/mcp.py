@@ -144,7 +144,7 @@ class Server:
         if meth == "initialize":
             self.harness = kind(str((p.get("clientInfo") or {}).get("name", "")), parent_name())
             if self.harness == "claude" and "QCOOP_WAIT" not in os.environ:
-                self.wait = 540
+                self.wait = 1500              # it waits in the background; every empty answer costs a whole turn
             ask = p.get("protocolVersion")
             self.send({"id": mid, "result": {
                 "protocolVersion": ask if ask in VERSIONS else VERSIONS[0], "capabilities": {"tools": {}},
@@ -231,32 +231,34 @@ class Server:
             if progress is not None:
                 self.send({"method": "notifications/progress", "params": {"progressToken": progress, "progress": n}})
 
+    def act(self, verb: str, **args) -> tuple[dict, str]:
+        res, note = self.coop.tell(verb, self.cursor, **args)
+        return res, "\n" + note if note else ""
+
     def t_say(self, text: str, to: str = "", task: int | None = None) -> str:
-        self.coop.do("say", text=text, to=to, task=task)
-        return "Sent."
+        return "Sent." + self.act("say", text=text, to=to, task=task)[1]
 
     def t_board(self) -> str:
         return self.coop.board()
 
     def t_task(self, do: str, id: int | None = None, title: str = "", brief: str = "", to: str = "", note: str = "") -> str:
-        t = self.coop.do("task", do=do, id=id, title=title, brief=brief, to=to, note=note)
+        t, aside = self.act("task", do=do, id=id, title=title, brief=brief, to=to, note=note)
         text = f"Task {t['id']} ({t['title']}) is now {t['state']}, owner: {t['owner'] or 'nobody yet'}."
-        return text + (f"\nBrief: {t['brief']}" if do == "claim" and t["brief"] else "")
+        return text + (f"\nBrief: {t['brief']}" if do == "claim" and t["brief"] else "") + aside
 
     def t_reserve(self, resource: str, minutes: float = 15, release: bool = False) -> str:
-        r = self.coop.do("reserve", resource=resource, minutes=minutes, release=release)
-        return f"{r['resource']} is " + ("yours." if r["held"] else "free again.")
+        r, aside = self.act("reserve", resource=resource, minutes=minutes, release=release)
+        return f"{r['resource']} is " + ("yours." if r["held"] else "free again.") + aside
 
     def t_status(self, state: str, activity: str = "") -> str:
-        self.coop.do("status", state=state, activity=activity)
-        return "Noted."
+        return "Noted." + self.act("status", state=state, activity=activity)[1]
 
     def t_ack(self, no: int) -> str:
-        self.coop.do("ack", no=no)
-        return f"Order No. {no} acknowledged."
+        return f"Order No. {no} acknowledged." + self.act("ack", no=no)[1]
 
     def t_order(self, text: str, to: str = "") -> str:
-        return f"Order No. {self.coop.do('order', text=text, to=to)['data']['no']} is in force."
+        o, aside = self.act("order", text=text, to=to)
+        return f"Order No. {o['data']['no']} is in force." + aside
 
     def t_leave(self) -> str:
         self.coop.do("leave")

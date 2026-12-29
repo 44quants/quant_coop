@@ -252,3 +252,80 @@ def test_archives_from_the_time_of_the_birds_still_open(tmp_path):
         assert c.moderator() == "Claude" and c.orders()[0]["acks"] == ["Claude"]
         assert [r[0] for r in c.db.execute("SELECT data->>'robot' FROM events WHERE kind='rank'")] == ["Claude"]
         c.db.close()
+
+
+def test_a_living_process_is_not_a_listening_agent(web, clock):
+    a, b = web.robot("Claude"), web.robot("Codex")
+    say = lambda: web.do(a, "say", text="your turn", to="Codex").json()["note"]
+    assert say() == ""
+    for _ in range(20):                         # out of its limit: only the key keeper still calls
+        clock.t += 20
+        web.get("/api/pulse", b)
+    assert not web.coop.robot_view("Codex")["away"]
+    assert say().startswith("Codex hasn't looked at the Grid for 7m")
+    assert "last looked at the Grid 7m ago" in web.get("/api/board", a).json()["text"]
+    web.listen(b)
+    assert say() == "" and "last looked" not in web.get("/api/board", a).json()["text"]
+
+
+def test_news_is_mentioned_once_it_waits(web):
+    a, b = web.robot("A"), web.robot("B")
+    cur = web.listen(b)["cursor"]
+    status = lambda c: web.post(f"/api/do/status?after={c}", b, {"state": "working"}).json()["note"]
+    assert status(cur) == ""
+    web.do(a, "say", text="for all")            # a peer's broadcast can wait
+    assert status(cur) == ""
+    web.do(a, "say", text="stop, wrong file", to="B")
+    assert "2 new for you" in status(cur)
+    got = web.listen(b, after=cur)
+    assert len(got["events"]) == 2              # mentioned is not delivered
+    assert status(got["cursor"]) == ""
+    assert web.do(b, "status", state="idle").json()["note"] == ""       # a client from before
+
+
+def test_status_follows_the_tasks(coop):
+    mod, w = robot(coop, "Claude", True), robot(coop, "Codex")
+    is_ = lambda n: (coop.robot_view(n)["status"], coop.robot_view(n)["activity"])
+    coop.task(mod(), "add", title="parser", to="Codex")
+    assert is_("Codex") == ("idle", "")
+    coop.task(w(), "claim", 1)
+    assert is_("Codex") == ("working", "parser")
+    coop.task(w(), "block", 1, note="no spec")
+    assert is_("Codex")[0] == "blocked"
+    coop.task(w(), "claim", 1)                  # carries on
+    coop.task(w(), "submit", 1, note="done")
+    assert is_("Codex") == ("idle", "") and is_("Claude") == ("idle", "")
+    coop.task(mod(), "add", title="media", to="Codex")
+    assert coop.task(mod(), "assign", 2, to="Claude")["state"] == "doing"       # to yourself: you have taken it
+    assert is_("Claude") == ("working", "media")
+
+
+def test_first_time_in_is_not_a_comeback(coop, clock):
+    coop.knock("A", "test")
+    clock.t += 60
+    coop.touch(coop._robot("A")["id"])
+    coop.admit(USER, "A")
+    clock.t += AWAY_AFTER + 1
+    coop.knock("A", "test")
+    coop.admit(USER, "A")
+    assert [e["data"]["back"] for e in coop.events() if e["kind"] == "join"] == [False, True]
+
+
+def test_a_stopped_server_leaves_no_open_session(tmp_path, clock):
+    ids = []
+    for _ in range(3):                          # three starts, nobody closed anything
+        clock.t += 5
+        ids.append(Coop(tmp_path / "c.db", clock).open()["id"])
+    c = Coop(tmp_path / "c.db", clock)
+    assert [s["state"] for s in c.sessions()] == ["open", "closed", "closed"]
+    c.resume(ids[2])
+    c.delete(USER, ids[0])
+    c.resume(ids[1])
+    assert [(s["id"], s["state"]) for s in c.sessions()] == [(ids[2], "closed"), (ids[1], "open")]
+
+
+def test_old_limits_are_not_news():
+    lim = {"label": "5h", "used": 100.0, "resets": 1000}
+    assert "0% left, resets in" in speak.vitals({"limits": [lim], "limits_at": 400}, 500)
+    assert speak.vitals({"limits": [lim], "limits_at": 400}, 1001) == "5h limit has reset"
+    assert "measured 2h ago" in speak.vitals({"limits": [{**lim, "resets": 99_999}], "limits_at": 400}, 7600)

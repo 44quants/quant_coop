@@ -88,6 +88,42 @@ def test_codex_numbers(tmp_path):
     assert [(x["label"], x["used"]) for x in v["limits"]] == [("5h", 15.0), ("week", 2.0)]
 
 
+def test_codex_tool_answers_and_a_limit_that_is_hit(tmp_path):
+    """The order of late 2026: answer, tool, tool output, and only then the count."""
+    t = lambda s: f"2026-12-29T08:{s // 60:02d}:{s % 60:02d}Z"
+    row = lambda s, **p: {"timestamp": t(s), "type": "event_msg", "payload": p}
+    count = lambda s, n, total, used: row(s, type="token_count", info={
+        "last_token_usage": {"output_tokens": n, "total_tokens": 9}, "total_token_usage": {"output_tokens": total}},
+        rate_limits={"primary": {"used_percent": used, "window_minutes": 300, "resets_at": 5} if used else None, "secondary": None})
+    rows = [row(0, type="task_started"), row(10, type="custom_tool_call"), row(110, type="custom_tool_call_output"),
+            count(110, 400, 400, 99.0), row(120, type="message", role="assistant"), count(120, 400, 800, 100.0),
+            count(300, 400, 800, None), row(300, type="task_complete", error={"codex_error_info": "usage_limit_exceeded"})]
+    f = tmp_path / "rollout.jsonl"
+    f.write_text("\n".join(map(json.dumps, rows)))
+    v = vitals.codex_file(str(f))
+    assert v["tok_s"] == 40 and v["limits"][0]["used"] == 100 and v["note"] == "stopped: usage limit exceeded"
+    f.write_text("\n".join(map(json.dumps, [*rows, row(400, type="task_started")])))
+    assert vitals.codex_file(str(f))["note"] == ""
+
+
+def test_devin_numbers(tmp_path, monkeypatch):
+    import sqlite3
+    monkeypatch.setenv("HOME", str(tmp_path))
+    d = tmp_path / ".local/share/devin/cli"
+    (d / "session_locks").mkdir(parents=True)
+    db = sqlite3.connect(d / "sessions.db")
+    db.execute("CREATE TABLE sessions(id, model)")
+    db.execute("CREATE TABLE message_nodes(session_id, node_id, chat_message)")
+    db.execute("INSERT INTO sessions VALUES('calm-fox', 'swe')")
+    for i, (sid, n, ms) in enumerate([("calm-fox", 100, 4000), ("calm-fox", 100, 4000), ("other", 900, 1000)]):
+        m = {"message_id": f"{sid}{n}", "role": "assistant", "metadata": {"metrics": {
+            "output_tokens": n, "total_time_ms": ms, "context_input_tokens": 5000}}}
+        db.execute("INSERT INTO message_nodes VALUES(?,?,?)", (sid, i, json.dumps(m)))
+    db.commit()
+    with open(d / "session_locks/calm-fox.lock", "w"):
+        assert vitals.of("devin", os.getpid(), "/") == {"model": "swe", "ctx_used": 5100, "tok_s": 25.0, "source": "measured"}
+
+
 def test_numbers_never_crash(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)

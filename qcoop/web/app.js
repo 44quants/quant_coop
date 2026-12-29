@@ -115,7 +115,7 @@ function render(force) {
   part("top", [s.title, s.goal, s.state, s.id, ro, S.cut, S.aevents.length, playing], () => top(v, ro));
   const seen = [...crew, ...(ro ? [] : v.crew.filter((b) => b.state === "knocking"))];
   part("line", [seen.map((b) => [b.name, b.rank, b.state, b.status, b.away, b.model, b.harness, b.ears, b.muted, S.to.includes(b.name)]), v.tasks.map((t) => [t.id, t.state]), s.state, ro], () => { line(seen); scene.set(seen, v.tasks, s.state); });
-  part("crew", [crew.map((b) => ({ ...b, seen: 0 })), ro, Math.floor(now() / 60)], () => cards(crew, v, ro));
+  part("crew", [crew.map((b) => ({ ...b, seen: 0, heard: 0, said: 0 })), ro, Math.floor(now() / 60)], () => cards(crew, v, ro));
   part("work", [v.tasks, v.orders, v.leases, crew.map((b) => b.name), ro], () => work(v, ro));
   part("needs", [v.crew.filter((b) => b.state === "knocking"), v.tasks.filter((t) => t.state === "review"), crew.map((b) => b.rank), ro], () => needs(v, ro));
   part("chips", [crew.map((b) => [b.name, b.rank]), S.to, S.decree, s.state], chips);
@@ -194,6 +194,7 @@ const ago = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit"
 function gauge(label, left, tip, cls = "") {
   return h("div", { class: "gauge " + cls + (left < 12 ? " low" : left < 35 ? " mid" : ""), title: tip }, h("span", {}, label), h("i", {}, h("b", { vars: { "--w": Math.max(0, Math.min(100, left)) + "%" } })), h("em", {}, Math.round(left) + "%", h("small", {}, " left")));
 }
+const deaf = (b) => !b.away && !b.ears && b.heard && now() - b.heard > 300;
 const STATE = (b) => b.away ? "offline" : b.muted ? "muted" : b.status === "working" ? "working" : b.status === "blocked" ? "stuck" : b.ears ? "ready" : "idle";
 function cards(crew, v, ro) {
   const row = [...crew].sort((a, b) => b.rank - a.rank);
@@ -209,7 +210,9 @@ function cards(crew, v, ro) {
       x.tok_s || x.tokens_out || x.free ? h("div", { class: "nums" }, x.tok_s ? h("span", { title: "Output speed, measured" }, h("b", {}, x.tok_s < 10 ? x.tok_s.toFixed(1) : Math.round(x.tok_s)), " tok/s") : null,
         x.tokens_out ? h("span", { title: `${num(x.tokens_in || 0)} tokens read, ${num(x.tokens_out)} written` }, h("b", {}, num(x.tokens_out)), " written") : null,
         x.cost ? h("span", { title: "At API list prices; a subscription does not bill this" }, h("b", {}, "$" + x.cost.toFixed(2))) : null, x.free ? h("span", { class: "free" }, "no limit") : null) : null,
-      lim.map((l) => gauge(l.label, 100 - l.used, `${Math.round(100 - l.used)}% of the ${l.label} limit is left` + (l.resets ? `, resets in ${until(l.resets)}` : ""))),
+      x.note ? h("p", { class: "fine" }, x.note) : null,
+      deaf(b) && !ro ? h("p", { class: "fine", title: "Its program is running, but the agent itself hasn't called. It reads messages when it next does; write to it in its own window to wake it." }, "hasn't looked in since " + ago(b.heard)) : null,
+      lim.map((l) => l.resets && l.resets <= now() && !ro ? h("p", { class: "fine" }, `${l.label} limit has reset`) : gauge(l.label, 100 - l.used, `${Math.round(100 - l.used)}% of the ${l.label} limit is left` + (l.resets ? `, resets in ${until(l.resets)}` : "") + (x.limits_at ? `, measured at ${ago(x.limits_at)}` : ""))),
       x.ctx_max && x.ctx_used ? gauge("context", 100 - 100 * x.ctx_used / x.ctx_max, `${num(x.ctx_used)} of ${num(x.ctx_max)} tokens of context in use`, "ctx") : null,
       x.source === "reported" ? h("p", { class: "fine" }, "self-reported") : null);
   }), !crew.length && !ro ? h("div", { class: "blank" }, h("p", {}, "Agents show up here with their speed and what is left of their limits."), h("button", { type: "button", class: "btn", onclick: inviteDialog }, "Call an agent")) : null);

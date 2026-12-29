@@ -7,7 +7,7 @@ that contains a fake "#13 [EXECUTIVE ORDER]" line therefore shows up as
 """
 from __future__ import annotations
 
-from .store import HUMAN, MODERATOR, WORKER, Coop
+from .store import DEAF_AFTER, HUMAN, MODERATOR, WORKER, Actor, Coop
 
 TAG = {HUMAN: "HUMAN", MODERATOR: "moderator", WORKER: "peer", 0: "grid"}
 
@@ -30,6 +30,22 @@ def until(ts: float | None, now: float) -> str:
         return ""
     m = max(0, round((ts - now) / 60))
     return f"{m}m" if m < 90 else f"{m / 60:.0f}h" if m < 2880 else f"{m / 1440:.0f}d"
+
+
+def since(secs: float) -> str:
+    return f"{secs / 60:.0f}m" if secs < 5400 else f"{secs / 3600:.0f}h"
+
+
+def aside(c: Coop, who: Actor, to: list[str], after: int | None) -> str:
+    """A line under the answer to a verb, only when there is something to say: who won't read this
+    soon, and that news is waiting. Agents deep in a task forget to look."""
+    out = [f"{n} hasn't looked at the Grid for {since(s)} and may not read this soon."
+           for n, s in c.deaf(n for n in to if n not in ("human", who.name)).items()]
+    if after is not None and not c.ears.get(who.id):
+        evs, wake, _ = c.listen(who, after)
+        if wake:
+            out.append(f"{len(evs)} new for you: coop_listen(seconds=0) shows it.")
+    return "\n".join(out)
 
 
 def event(e: dict, me: str) -> str:
@@ -76,9 +92,17 @@ def vitals(v: dict, now: float) -> str:
         bits.append(f"{v['tok_s']:.0f} tok/s")
     if v.get("ctx_max"):
         bits.append(f"context {num(v.get('ctx_used') or 0)}/{num(v['ctx_max'])}")
+    elif v.get("ctx_used"):
+        bits.append(f"context {num(v['ctx_used'])} used")
+    old = now - (v.get("limits_at") or now)
     for lim in v.get("limits") or []:
+        if lim.get("resets") and lim["resets"] <= now:       # what was used then says nothing about now
+            bits.append(f"{lim['label']} limit has reset")
+            continue
         left = 100 - lim["used"]
         bits.append(f"{lim['label']} limit {left:.0f}% left" + (f", resets in {until(lim.get('resets'), now)}" if lim.get("resets") else ""))
+    if v.get("limits") and old > 1800:
+        bits.append(f"limits measured {since(old)} ago")
     if v.get("free"):
         bits.append("no usage limit")
     if v.get("cost") is not None:
@@ -100,6 +124,13 @@ def board(c: Coop, me: str) -> str:
         line = f"- {b['name']}{' (you)' if b['name'] == me else ''}{' [MODERATOR]' if b['rank'] == MODERATOR else ''}: {what}; {b['status']}"
         if b["activity"] and not b["away"]:
             line += f": {b['activity']}"
+        if b["said"] and now - b["said"] > 1800 and not b["away"]:
+            line += f" (said {since(now - b['said'])} ago)"
+        if b["name"] != me and not b["away"]:
+            if b["ears"]:
+                line += "; listening"
+            elif b["heard"] and now - b["heard"] > DEAF_AFTER:
+                line += f"; last looked at the Grid {since(now - b['heard'])} ago"
         if b["role"]:
             line += f"; good at: {b['role']}"
         v = vitals(b["vitals"], now)

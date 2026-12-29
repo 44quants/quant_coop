@@ -31,6 +31,7 @@ from pathlib import Path
 HUMAN, MODERATOR, WORKER, SYSTEM = 3, 2, 1, 0
 RANKS = {HUMAN: "human", MODERATOR: "moderator", WORKER: "worker", SYSTEM: "coop"}
 AWAY_AFTER = 90              # seconds of silence before a robot counts as away
+DEAF_AFTER = 300             # ... and before we say that the agent itself hasn't looked in
 NAME_FREE = 30               # ... and before somebody else may use its name (a living one is heard every 20 s)
 BODY_MAX = 16_000
 CREW_MAX = 40
@@ -142,6 +143,9 @@ class Coop:
         self.db.executescript(SCHEMA)
         self.sid = ""
         self.on_event = lambda ev: None       # the server hangs its wake-up here
+        self.ears: dict[int, int] = {}        # robot id -> open listen calls; the server counts them
+        self._heard: dict[int, float] = {}    # when the agent itself last called; `seen` is only its process
+        self._said: dict[int, float] = {}     # when it last told us what it is doing
         self._acts: dict[int, deque] = {}
         self._chatter = 0
         self._braked = False
@@ -215,6 +219,9 @@ class Coop:
 
     def _enter(self, sid: str) -> None:
         self.sid = sid
+        # a server that was stopped leaves its session open; there is one live session at a time
+        self.db.execute("UPDATE sessions SET state='closed', closed=touched, invite=NULL WHERE state!='closed' AND id!=?", (sid,))
+        self.db.execute("DELETE FROM leases WHERE session!=?", (sid,))
         self._acts.clear()
         self._chatter, self._braked = 0, False
 
@@ -332,7 +339,9 @@ class Coop:
                 "INSERT INTO robots(harness,model,role,rank,state,token,seen,session,name,joined,cursor) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?)", (*vals, self.sid, name, now, top)).lastrowid
         me = Actor(name, WORKER, bid)
-        self._emit("join" if good else "knock", me, harness=vals[0], model=vals[1], role=vals[2], back=bool(old))
+        self.heard(bid)
+        self._said.pop(bid, None)
+        self._emit("join" if good else "knock", me, harness=vals[0], model=vals[1], role=vals[2], back=self._was_here(name))
         return {"token": token, "name": name, "state": vals[4], "session": self.sid}
 
     def who_is(self, token: str) -> tuple[Actor, dict] | None:
@@ -341,8 +350,26 @@ class Coop:
             return None
         return Actor(b["name"], b["rank"], b["id"]), b
 
+    def _was_here(self, name: str) -> bool:
+        return bool(self._one("SELECT 1 x FROM events WHERE session=? AND kind='join' AND who=? COLLATE NOCASE LIMIT 1",
+                              self.sid, name))
+
     def touch(self, bid: int) -> None:
+        """Its process is alive. That says nothing about the agent: see `heard`."""
         self.db.execute("UPDATE robots SET seen=? WHERE id=?", (self.now(), bid))
+
+    def heard(self, bid: int) -> None:
+        """The agent itself called. One that ran out of its limit still has a living process."""
+        self._heard[bid] = self.now()
+
+    def deaf(self, names) -> dict[str, float]:
+        """Which of these won't read a message soon: name -> seconds since the agent last called."""
+        out = {}
+        for n in names:
+            b = self.robot_view(n)
+            if b and b["state"] == "in" and not b["ears"] and b["heard"] and self.now() - b["heard"] > DEAF_AFTER:
+                out[b["name"]] = self.now() - b["heard"]
+        return out
 
     def admit(self, who: Actor, name: str) -> dict:
         self._need(who, HUMAN)
@@ -351,7 +378,7 @@ class Coop:
             raise Nope(409, f"{b['name']} is not waiting at the door")
         self.db.execute("UPDATE robots SET state='in', seen=? WHERE id=?", (self.now(), b["id"]))
         self._emit("join", Actor(b["name"], WORKER, b["id"]), harness=b["harness"], model=b["model"],
-                   role=b["role"], back=b["cursor"] > 0 and b["joined"] < b["seen"] - 1)
+                   role=b["role"], back=self._was_here(b["name"]))
         return self.robot_view(b["name"])
 
     def kick(self, who: Actor, name: str) -> dict:
@@ -396,13 +423,24 @@ class Coop:
         act = clean(activity, 140, True)
         if (state, act) != (b["status"], b["activity"]):
             self.db.execute("UPDATE robots SET status=?, activity=? WHERE id=?", (state, act, b["id"]))
+        self._said[b["id"]] = self.now()
         return {"ok": True}
+
+    def _follow(self, who: Actor, state: str, title: str) -> None:
+        """Agents forget to say what they do. What they do with their tasks says it, too."""
+        if state == "review":                 # handed in: back to another task, or free
+            t = self._one("SELECT title FROM tasks WHERE session=? AND owner=? AND state='doing' ORDER BY updated DESC LIMIT 1",
+                          self.sid, who.name)
+            state, title = ("doing", t["title"]) if t else ("idle", "")
+        self.status(who, {"doing": "working", "blocked": "blocked"}.get(state, "idle"), title)
 
     def vitals(self, who: Actor, v: dict) -> None:
         """Merge: a harness that knows only its limits doesn't wipe the speed."""
         old = json.loads(self._robot(who.name)["vitals"])
         old.update({k: x for k, x in v.items() if x is not None})
         old["at"] = self.now()
+        if v.get("limits"):
+            old["limits_at"] = self.now()     # the other numbers move on without them
         self.db.execute("UPDATE robots SET vitals=?, model=CASE WHEN ?!='' THEN ? ELSE model END WHERE id=?",
                         (json.dumps(old), v.get("model") or "", v.get("model") or "", who.id))
 
@@ -560,6 +598,8 @@ class Coop:
             self.db.execute("INSERT INTO tasks(session,id,title,brief,owner,state,creator,created,updated) "
                             "VALUES(?,?,?,?,?,?,?,?,?)",
                             (self.sid, n, title, clean(brief), owner, state, who.name, now, now))
+            if state == "doing":
+                self._follow(who, state, title)
             return self._task_event(who, n, "add")
         if id is None:
             raise Nope(422, "which task? give its number")
@@ -569,7 +609,7 @@ class Coop:
             raise Nope(409, f"task {id} is already {t['state']}")
         owner, state = t["owner"], t["state"]
         if do == "claim":
-            if state != "open" or (owner and not mine):
+            if not (state == "open" and not owner or mine and state in ("open", "doing", "blocked")):
                 raise Nope(409, f"task {id} is {state}" + (f", {owner} has it" if owner else "")
                            + (": the moderator has to approve this idea first" if state == "idea" else ""))
             owner, state = who.name, "doing"
@@ -609,13 +649,15 @@ class Coop:
                     owner = d[0]
                 elif do == "assign":
                     owner = None
-                state = "open"
+                state = "doing" if owner == who.name else "open"      # to yourself: you have taken it
         else:
             raise Nope(422, "unknown action; use add, claim, progress, block, submit, accept, return, assign, drop or reopen")
         self.db.execute("UPDATE tasks SET owner=?, state=?, updated=?, note=CASE WHEN ?!='' THEN ? ELSE note END "
                         "WHERE session=? AND id=?", (owner, state, now, note, note, self.sid, id))
         if do in ("submit", "accept") or who.rank == HUMAN:
             self._calm()
+        if who.rank != HUMAN and (owner or "").lower() == who.name.lower() and state in ("doing", "blocked", "review"):
+            self._follow(who, state, t["title"])
         return self._task_event(who, id, do, note)
 
     def _task_event(self, who: Actor, tid: int, do: str, note: str = "") -> dict:
@@ -661,6 +703,7 @@ class Coop:
         return {"name": b["name"], "harness": b["harness"], "model": b["model"], "role": b["role"], "rank": b["rank"],
                 "state": b["state"], "muted": bool(b["muted"]), "joined": b["joined"], "seen": b["seen"],
                 "away": away, "status": "away" if away else b["status"], "activity": b["activity"],
+                "ears": bool(self.ears.get(b["id"])), "heard": self._heard.get(b["id"]), "said": self._said.get(b["id"]),
                 "vitals": json.loads(b["vitals"])}
 
     def crew(self, sid: str | None = None) -> list[dict]:

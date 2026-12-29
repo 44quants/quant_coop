@@ -42,13 +42,21 @@ def exe() -> str:
 
 # ---------------------------------------------------------------- serve
 
+def _serves(pid) -> bool:
+    try:
+        args = Path(f"/proc/{int(pid)}/cmdline").read_bytes().split(b"\0")
+    except (OSError, TypeError, ValueError):
+        return False
+    return b"serve" in args and any(x.rpartition(b"/")[2] == b"qcoop" for x in args)
+
+
 def serve(a) -> int:
     import socket
     import webbrowser
 
     import uvicorn
 
-    from .paths import data_dir, run_dir, write_private
+    from .paths import data_dir, read_json, run_dir, write_private
     from .server import create_app
     from .store import Coop, Nope
 
@@ -62,6 +70,10 @@ def serve(a) -> int:
         return 1
     finally:
         probe.close()
+    on = read_json(run_dir() / "server.json")
+    if _serves(on.get("pid")):            # two servers would archive each other's session
+        print(f"the Grid is already online: http://127.0.0.1:{on.get('port')}", file=sys.stderr)
+        return 1
     coop = Coop(data_dir() / "coop.db")
     left = next((s for s in coop.sessions() if s["state"] != "closed"), None)
     try:
@@ -220,29 +232,35 @@ def listen(a) -> int:
 
 
 def verb(a) -> int:
-    c, _ = _robot(a.name)
+    c, d = _robot(a.name)
+    asides: list[str] = []
+
+    def do(v: str, **args) -> dict:
+        res, note = c.tell(v, d.get("cursor"), **args)
+        asides.append(note.replace("coop_listen(seconds=0)", f"`qcoop listen {a.name} --seconds 0`"))
+        return res
     if a.cmd == "board":
         print(c.board())
         return 0
     if a.cmd == "say":
-        c.do("say", text=sys.stdin.read() if a.text == "-" else a.text, to=a.to, task=a.task)
+        do("say", text=sys.stdin.read() if a.text == "-" else a.text, to=a.to, task=a.task)
     elif a.cmd == "task":
-        t = c.do("task", do=a.do, id=a.id, title=a.title, brief=a.brief, to=a.to,
-                 note=sys.stdin.read() if a.note == "-" else a.note)
-        print(f"task {t['id']} ({t['title']}) is {t['state']}, owner: {t['owner'] or 'nobody yet'}")
+        t = do("task", do=a.do, id=a.id, title=a.title, brief=a.brief, to=a.to,
+               note=sys.stdin.read() if a.note == "-" else a.note)
+        print("\n".join([f"task {t['id']} ({t['title']}) is {t['state']}, owner: {t['owner'] or 'nobody yet'}", *filter(None, asides)]))
         return 0
     elif a.cmd == "ack":
-        c.do("ack", no=a.no)
+        do("ack", no=a.no)
     elif a.cmd == "order":
-        c.do("order", text=a.text)
+        do("order", text=a.text)
     elif a.cmd == "status":
-        c.do("status", state=a.state, activity=a.activity)
+        do("status", state=a.state, activity=a.activity)
     elif a.cmd == "reserve":
-        c.do("reserve", resource=a.resource, minutes=a.minutes, release=a.release)
+        do("reserve", resource=a.resource, minutes=a.minutes, release=a.release)
     elif a.cmd == "leave":
         c.do("leave")
         _key_file(a.name).unlink(missing_ok=True)
-    print("ok")
+    print("\n".join(["ok", *filter(None, asides)]))
     return 0
 
 

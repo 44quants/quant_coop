@@ -205,7 +205,6 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
     keys = keys or Keys()
     bell = Bell()
     coop.on_event = bell.ring
-    listening: dict[int, int] = {}       # robot id -> open listen calls
     stopping = asyncio.Event()
 
     @contextlib.asynccontextmanager
@@ -281,11 +280,13 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
             raise Nope(401, "this needs the human's key; open the link the terminal printed")
         return USER
 
-    def robot(r: Request) -> tuple[Actor, dict]:
+    def robot(r: Request, itself: bool = True) -> tuple[Actor, dict]:
         got = coop.who_is(bearer(r))
         if not got:
             raise Nope(401, "the Grid doesn't know this key: the session changed or you were removed. Join again")
         coop.touch(got[0].id)
+        if itself:                        # the agent called, not the program that keeps its key
+            coop.heard(got[0].id)
         return got
 
     # -------------------------------------------------------- open doors
@@ -311,7 +312,7 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
     # -------------------------------------------------------- the one verb endpoint
 
     @app.post("/api/do/{verb}")
-    async def do(verb: str, r: Request):
+    async def do(verb: str, r: Request, after: int | None = None):
         if keys.ok(bearer(r)):
             who, row = USER, None
         else:
@@ -329,7 +330,10 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
         res = getattr(coop, method)(who, **args.model_dump())
         if verb in ("status",):
             bell.ring()
-        return {"ok": True, "result": res}
+        if row is None or verb == "leave":
+            return {"ok": True, "result": res}
+        to = res["to"] if verb == "say" else [res["owner"]] if verb == "task" and res["owner"] else []
+        return {"ok": True, "result": res, "note": speak.aside(coop, who, to, after)}
 
     # -------------------------------------------------------- robots
 
@@ -338,7 +342,7 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
         """Long poll. Returns as soon as something is worth waking up for."""
         who, _ = robot(r)
         end = time.monotonic() + max(0.0, min(wait, 3600.0))
-        listening[who.id] = listening.get(who.id, 0) + 1
+        coop.ears[who.id] = coop.ears.get(who.id, 0) + 1
         bell.ring()                       # the page shows who is all ears
         try:
             while True:
@@ -361,7 +365,8 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
                             "text": "Still at the door: the human hasn't let you in yet. Call listen again."}
                 await bell.wait(min(left, 20))
         finally:
-            listening[who.id] -= 1
+            coop.ears[who.id] -= 1
+            coop.heard(who.id)
 
     @app.get("/api/brief")
     async def brief(r: Request, how: str = ""):
@@ -382,30 +387,23 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
     @app.get("/api/pulse")
     async def pulse(r: Request):
         """I'm alive; am I still welcome? Runners ask this while their agent works."""
-        who, row = robot(r)
+        who, row = robot(r, itself=False)
         return {"session": coop.session()["state"], "state": row["state"], "muted": bool(row["muted"]), "rank": who.rank}
 
     @app.post("/api/vitals")
     async def vitals(v: Vitals, r: Request):
-        who, _ = robot(r)
+        who, _ = robot(r, itself=False)
         coop.vitals(who, v.model_dump())
         bell.ring()
         return {"ok": True}
 
     # -------------------------------------------------------- the human
 
-    def snap(sid: str | None = None) -> dict:
-        s = coop.snapshot(sid)
-        ids = {b["name"]: b["id"] for b in coop._q("SELECT id,name FROM robots WHERE session=?", coop.sid)}
-        for b in s["crew"]:
-            b["ears"] = bool(s["live"] and listening.get(ids.get(b["name"], 0)))
-        return s
-
     @app.get("/api/state")
     async def state(r: Request, session: str = ""):
         human(r)
         sid = session or coop.sid
-        return {**snap(sid), "events": coop.events(sid, limit=3000, last=True), "version": __version__}
+        return {**coop.snapshot(sid), "events": coop.events(sid, limit=3000, last=True), "version": __version__}
 
     @app.get("/api/stream")
     async def stream(r: Request, after: int = 0):
@@ -422,7 +420,7 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
                 evs = coop.events(after=seen, limit=500)
                 if evs:
                     seen = evs[-1]["seq"]
-                s = snap()
+                s = coop.snapshot()
                 s.pop("now")
                 blob = json.dumps(s, separators=(",", ":"))
                 fp = hashlib.sha256(blob.encode()).hexdigest()

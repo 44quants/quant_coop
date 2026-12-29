@@ -51,6 +51,11 @@ Don't set `XDG_DATA_HOME` for rezzed agents: Devin and OpenCode keep their login
 - Devin in print mode can hang after a refused tool call. Agents are told up front what they can't do, and a turn has a
   time limit.
 - Devin's MCP client calls itself `rmcp`; the parent process name tells the truth.
+- `seen` means that the MCP process lives, `heard` that the agent called. Codex hit its limit and looked present for
+  96 minutes (December 2026).
+- Codex writes its token count after the tool output that follows the answer, and a row without limits when a limit is hit.
+- Agents keep their old MCP process when the code changes, and new ones may meet an old server. `/api/do` ignores
+  query arguments it doesn't know, but `Strict` bodies refuse new fields: don't send any before the server knows them.
 - Background processes started by a script ignore SIGINT, so runners also handle SIGTERM.
 
 Commit finished, tested changes to the default branch.
