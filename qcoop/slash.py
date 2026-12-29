@@ -21,7 +21,7 @@ command do something; the lines below it belong to it, until the next command:
 /block N        you are stuck on task N; below: what you need
 /propose TITLE  suggest a task; below: details
 /ack N          you have read order No. N
-/quiet          you have nothing to say
+/quiet          nothing to add; the right answer whenever nobody asked you anything
 Text without a command goes to whoever woke you. Do the work now, in this answer: nothing happens after it ends,
 so never write that you will do something later, wait or check back."""
 

@@ -4,7 +4,7 @@ import json
 
 from qcoop import vitals
 from qcoop.hatch import Runner
-from qcoop.mcp import Server
+from qcoop.mcp import Server, kind
 from qcoop.slash import parse
 
 
@@ -58,6 +58,7 @@ def test_mcp_handshake():
     assert s.harness == "codex"
     assert r[0]["result"]["protocolVersion"] == "2025-06-18"
     assert r[1]["error"]["code"] == -32700
+    assert kind("rmcp", "devin") == "devin" and kind("rmcp", "bash") == "rmcp" and kind("Claude Code", "node") == "claude"
     names = [t["name"] for t in r[2]["result"]["tools"]]
     assert "coop_listen" in names and all(n.startswith("coop_") for n in names)
     assert all(hasattr(Server, "t_" + n.removeprefix("coop_")) for n in names)
@@ -123,6 +124,9 @@ def test_runner_keeps_unanswered_news(monkeypatch):
 
     class Brain:
         model = "m"
+
+        def reach(self):
+            return "HANDS"
 
         def think(self, prompt):
             prompts.append(prompt)

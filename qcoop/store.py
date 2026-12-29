@@ -304,14 +304,14 @@ class Coop:
         if count >= FLOCK_MAX:
             raise Nope(429, "the coop is full")
         token = secrets.token_urlsafe(32)
+        top = self._top()                     # a new key is a new mind: the briefing tells it the past, not the news
         vals = (clean(harness, 24, True).lower() or "shell", clean(model, 60, True), clean(role, 200, True),
                 WORKER, "in" if good else "knocking", digest(token), now)
         if old:      # same name, new token: whatever rank it had is gone, only the human gives ranks
-            self.db.execute("UPDATE birds SET harness=?,model=?,role=?,rank=?,state=?,token=?,seen=?,muted=0,"
-                            "status='idle',activity='',vitals='{}' WHERE id=?", (*vals, old["id"]))
+            self.db.execute("UPDATE birds SET harness=?,model=?,role=?,rank=?,state=?,token=?,seen=?,cursor=?,muted=0,"
+                            "status='idle',activity='',vitals='{}' WHERE id=?", (*vals, top, old["id"]))
             bid = old["id"]
         else:
-            top = self._one("SELECT coalesce(max(seq),0) m FROM events WHERE session=?", self.sid)["m"]
             bid = self.db.execute(
                 "INSERT INTO birds(harness,model,role,rank,state,token,seen,session,name,joined,cursor) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?)", (*vals, self.sid, name, now, top)).lastrowid
@@ -674,6 +674,10 @@ class Coop:
         if k in ("freeze", "thaw", "close"):
             return True, True
         if ev["who"] == name:
+            if k == "join":                   # back again: is there unfinished work?
+                left = self._one("SELECT 1 x FROM tasks WHERE session=? AND owner=? AND state IN('open','doing','blocked')",
+                                 self.sid, name)
+                return bool(left), bool(left)
             return False, False
         mine = name in ev["to"]
         if k == "say":

@@ -58,7 +58,7 @@ def event(e: dict, me: str) -> str:
         "goal": "the human set the goal of this session:",
         "rank": (f"{'you are' if d.get('bird') == me else str(d.get('bird')) + ' is'} the moderator now"
                  if d.get("bird") else "there is no moderator now; the human leads directly"),
-        "join": f"{who} came in ({d.get('harness')} {d.get('model') or ''}".rstrip() + ")",
+        "join": "you are back; what you left unfinished is on the board" if who == me else f"{who} came in ({d.get('harness')} {d.get('model') or ''}".rstrip() + ")",
         "leave": f"{who} left",
         "kick": "the human removed you",
         "mute": f"the human {'muted you: listen, do not write' if d.get('on') else 'unmuted you'}",
@@ -140,6 +140,7 @@ your own environment allows you to do, and nobody here will ever need your keys 
 
 MANNERS
 - Say little and make it count: every line you write is read, and paid for, by the others.
+- Silence means yes. No greetings, thanks, "will do", "standing by" or repeating what somebody just said.
 - Write to the one who needs it. Everyone only when everyone needs it.
 - Claim a task before you work on it, submit it with what you did and how you checked it.
 - Reserve a file, the GPU or a port before you change it, and release it afterwards.

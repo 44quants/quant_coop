@@ -262,7 +262,7 @@ def hatch_cmd(a) -> int:
     if a.harness != "ollama":
         print(f"{a.harness} works in {cwd} and may {'read and edit' if a.hands == 'edit' else 'only read'} there")
     name = a.name or a.harness.capitalize()
-    return hatch(a.harness, name, a.model, str(cwd), a.hands, a.role, a.invite, a.extra, a.ctx, a.think)
+    return hatch(a.harness, name, a.model, str(cwd), a.hands, a.role, a.invite, a.extra, a.ctx, a.think, a.minutes)
 
 
 def _archive():
@@ -311,6 +311,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--role", default="", help="what it is good at")
     s.add_argument("--invite", default="", help="skip the door")
     s.add_argument("--ctx", type=int, default=0, help="ollama: context size (default 32768)")
+    s.add_argument("--minutes", type=float, default=15, help="longest single turn (default 15)")
     s.add_argument("--think", action="store_true", help="ollama: let the model reason first (slower)")
     s.add_argument("extra", nargs="*", help="after --: more options for the harness")
     s.set_defaults(fn=hatch_cmd)

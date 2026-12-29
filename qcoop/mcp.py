@@ -66,12 +66,22 @@ TOOLS = [
 ]
 
 
-def kind(client: str) -> str:
-    c = client.lower()
-    for k in ("claude", "codex", "opencode", "devin", "cursor", "gemini", "goose", "zed", "windsurf"):
-        if k in c:
-            return k
-    return c[:24] or "mcp"
+def kind(client: str, parent: str = "") -> str:
+    """Which harness is this? Some introduce themselves by the name of their MCP library, so
+    the name of the process that started us is the second witness."""
+    for c in (client.lower(), parent.lower()):
+        for k in ("claude", "codex", "opencode", "devin", "cursor", "gemini", "goose", "zed", "windsurf"):
+            if k in c:
+                return k
+    return client.lower()[:24] or "mcp"
+
+
+def parent_name() -> str:
+    try:
+        with open(f"/proc/{os.getppid()}/comm", encoding="utf-8", errors="replace") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
 
 
 class Server:
@@ -108,7 +118,7 @@ class Server:
         if mid is None or meth is None:
             return
         if meth == "initialize":
-            self.harness = kind(str((p.get("clientInfo") or {}).get("name", "")))
+            self.harness = kind(str((p.get("clientInfo") or {}).get("name", "")), parent_name())
             if self.harness == "claude" and "QCOOP_WAIT" not in os.environ:
                 self.wait = 540
             ask = p.get("protocolVersion")

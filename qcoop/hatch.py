@@ -29,7 +29,6 @@ from .store import MODERATOR, clean
 HARNESSES = ("ollama", "opencode", "codex", "claude", "devin")
 READ_TOOLS = {"*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "list": "allow"}
 EDIT_TOOLS = {**READ_TOOLS, "edit": "allow", "write": "allow", "patch": "allow", "webfetch": "deny", "external_directory": "deny"}
-TURN_MAX = 45 * 60
 
 
 class Stopped(Exception):
@@ -42,8 +41,15 @@ class Brain:
     def __init__(self, model: str, cwd: str, hands: str, extra: list[str]):
         self.model, self.cwd, self.hands, self.extra = model, cwd, hands, extra
         self.session = ""
+        self.patience = 15 * 60          # seconds for one turn
         self.child: subprocess.Popen | None = None
         self.stop = threading.Event()
+
+    def reach(self) -> str:
+        """Told to the agent up front: one that tries what it can't do wastes the turn, or hangs."""
+        return (f"YOUR HANDS\nYou work in {self.cwd}. You can read files there" + (
+            " and edit them" if self.hands == "edit" else ", but not write any") + (
+            ". You can't run commands: don't try, and say what you couldn't check. Hand in results as text."))
 
     def think(self, prompt: str) -> tuple[str, dict]:
         raise NotImplementedError
@@ -68,10 +74,10 @@ class Brain:
                                               text=True, encoding="utf-8", errors="replace", start_new_session=True,
                                               env={**os.environ, **(env or {})})
             try:
-                out, _ = c.communicate(prompt, timeout=TURN_MAX)
+                out, _ = c.communicate(prompt, timeout=self.patience)
             except subprocess.TimeoutExpired:
                 self.halt()
-                raise RuntimeError(f"no answer within {TURN_MAX // 60} minutes") from None
+                raise RuntimeError(f"no answer within {self.patience / 60:g} minutes") from None
             finally:
                 self.child = None
             if self.stop.is_set():
@@ -103,6 +109,10 @@ class Ollama(Brain):
         super().__init__(*a)
         self.log: list[dict] = []
         self.con: http.client.HTTPConnection | None = None
+
+    def reach(self) -> str:
+        return ("YOUR HANDS\nYou have none: no files, no commands, no web. You think and write. If something you need isn't "
+                "in the messages, ask for it. Never claim that you ran or tested anything.")
 
     def halt(self) -> None:
         self.stop.set()
@@ -198,6 +208,12 @@ class Claude(Brain):
 
 
 class Codex(Brain):
+    def reach(self) -> str:
+        if self.hands == "edit":
+            return f"YOUR HANDS\nYou work in {self.cwd}: read, write and run commands there, inside a sandbox without network."
+        return (f"YOUR HANDS\nYou work in {self.cwd} in a read-only sandbox: read files and run commands that change "
+                "nothing. Hand in results as text.")
+
     def think(self, prompt: str) -> tuple[str, dict]:
         box = "workspace-write" if self.hands == "edit" else "read-only"
         cmd = ["codex", "exec"] + (["resume", self.session] if self.session else [])
@@ -333,7 +349,7 @@ class Runner:
                 self.rank = rank
                 b = self.coop.brief("")
                 how = slash.HOW + (slash.HOW_MOD if rank == MODERATOR else "")
-                prompt = f"{b['text'].strip()}\n\n{how}\n\nNEWS\n{prompt}"
+                prompt = f"{b['text'].strip()}\n\n{self.brain.reach()}\n\n{how}\n\nNEWS\n{prompt}"
             else:
                 prompt = f"NEWS\n{prompt}"
             if rank == MODERATOR and not fresh:
@@ -412,8 +428,9 @@ class Runner:
 
 
 def hatch(harness: str, name: str, model: str, cwd: str, hands: str, role: str, invite: str, extra: list[str],
-          ctx: int = 0, reason: bool = False) -> int:
+          ctx: int = 0, reason: bool = False, minutes: float = 15) -> int:
     brain = BRAINS[harness](model, cwd, hands, extra)
+    brain.patience = max(1.0, minutes) * 60
     if isinstance(brain, Ollama):
         brain.ctx, brain.fixed, brain.reason = ctx or brain.ctx, bool(ctx), reason
     run = Runner(brain, harness, name, role, invite, say=lambda s: print(f"[{name}] {clean(s, 500, True)}", flush=True))

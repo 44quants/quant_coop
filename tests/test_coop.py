@@ -217,3 +217,15 @@ def test_archive_and_resume(tmp_path, clock):
     refused(410, c2.knock, "B", "test")
     c2.delete(FARMER, s1)
     assert [s["id"] for s in c2.sessions()] == [s2]
+
+
+def test_coming_back_to_unfinished_work(coop, clock):
+    a, b = bird(coop, "A"), bird(coop, "B")
+    coop.task(FARMER, "add", title="x", to="A")
+    coop.task(a(), "claim", 1)
+    coop.say(b(), "old news", "A")
+    clock.t += AWAY_AFTER + 1
+    a2 = bird(coop, "A")                       # crashed, hatched again: a new mind under the old name
+    evs, wake, _ = coop.listen(a2())
+    assert [e["kind"] for e in evs] == ["join"] and wake
+    assert "you are back" in speak.events(evs, "A")
