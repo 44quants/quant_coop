@@ -40,6 +40,15 @@ def _num(arg: str) -> tuple[int | None, str]:
     return (int(m[1]), m[2]) if m else (None, arg)
 
 
+def _unquote(text: str) -> str:
+    """Models copy the `| ` they see in front of other people's words. Tables keep theirs.
+    Runs after the commands are found, so a quoted `| /claim 3` stays a quote."""
+    lines = [x for x in text.split("\n") if x.strip()]
+    if not lines or any(not x.startswith("|") or x.rstrip().endswith("|") and len(x.strip()) > 1 for x in lines):
+        return text
+    return "\n".join(x[1:].removeprefix(" ") for x in text.split("\n")).strip()
+
+
 def parse(text: str, reply_to: str = "") -> list[tuple[str, dict]]:
     """An answer → the verbs to run, in order."""
     blocks: list[list] = [["", "", []]]
@@ -54,7 +63,7 @@ def parse(text: str, reply_to: str = "") -> list[tuple[str, dict]]:
             blocks[-1][2].append(line)
     out: list[tuple[str, dict]] = []
     for cmd, arg, lines in blocks:
-        body = "\n".join(lines).strip()
+        body = _unquote("\n".join(lines).strip())
         if cmd == "":
             if body:
                 out.append(("say", {"text": body, "to": reply_to}))

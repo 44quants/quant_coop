@@ -1,6 +1,7 @@
 """The agent's side: slash commands, the MCP server, measured numbers."""
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -9,7 +10,7 @@ import time
 import pytest
 
 from qcoop import vitals
-from qcoop.hatch import Brain, Runner, Stopped
+from qcoop.hatch import Brain, Codex, Runner, Stopped
 from qcoop.mcp import Server, kind
 from qcoop.slash import parse
 
@@ -184,3 +185,22 @@ def test_a_hatched_agent_gets_no_second_key(monkeypatch):
     ask = lambda *names: subprocess.run([sys.executable, "-c", code, *names], check=False, capture_output=True, text=True).stdout.strip()
     assert ask("/x/bin/qcoop", "hatch", "devin") == "True"
     assert ask("/x/bin/qcoop", "serve") == "False"
+
+
+def test_copied_quote_marks_go_but_never_become_commands():
+    assert parse("/to human\n| add a check\n|\n| and a flag") == [("say", {"text": "add a check\n\nand a flag", "to": "human"})]
+    assert parse("| /claim 3", "human") == [("say", {"text": "/claim 3", "to": "human"})]
+    table = "| a | b |\n|---|---|\n| 1 | 2 |"
+    assert parse(table, "human") == [("say", {"text": table, "to": "human"})]
+
+
+def test_codex_gets_its_own_corner_instead_of_all_of_tmp(tmp_path, monkeypatch):
+    seen = {}
+
+    def sh(self, cmd, prompt, env=None):
+        seen.update(cmd=cmd, tmp=env["TMPDIR"], mode=os.stat(env["TMPDIR"]).st_mode & 0o777)
+        return ""
+    monkeypatch.setattr(Codex, "sh", sh)
+    Codex("", str(tmp_path), "edit", []).think("hi")
+    assert "sandbox_workspace_write.exclude_slash_tmp=true" in seen["cmd"] and 'sandbox_mode="workspace-write"' in seen["cmd"]
+    assert seen["mode"] == 0o700 and not os.path.exists(seen["tmp"])

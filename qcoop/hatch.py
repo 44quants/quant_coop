@@ -224,8 +224,12 @@ class Codex(Brain):
         cmd += ["--json", "--skip-git-repo-check", "-c", f'sandbox_mode="{box}"', "-c", 'approval_policy="never"']
         if self.model:
             cmd += ["--model", self.model]
+        # its sandbox opens all of /tmp by default; give it a corner of its own instead
+        cmd += ["-c", "sandbox_workspace_write.exclude_slash_tmp=true"]
+        with tempfile.TemporaryDirectory(prefix="qcoop-") as tmp:
+            out = self.sh([*cmd, *self.extra, "-"], prompt, {"TMPDIR": tmp})
         text = ""
-        for d in self.rows(self.sh([*cmd, *self.extra, "-"], prompt)):
+        for d in self.rows(out):
             item = d.get("item") or {}
             if d.get("type") == "thread.started":
                 self.session = d.get("thread_id") or ""
