@@ -77,9 +77,10 @@ export function plain(t, n = 80) {
   const cut = x.slice(0, n - 1), gap = cut.lastIndexOf(" ");
   return (x[n - 1] !== " " && gap > n * .6 ? cut.slice(0, gap) : cut).replace(/[\s,;:.]+$/, "") + "…";
 }
-/* a session's title as the name of a file, on every system */
-export function filename(title, ext = "md") {
-  const x = String(title || "").replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 100).trim();
-  return (!x || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(x) ? "QuantCoop session" + (x ? " " + x : "") : x) + "." + ext;
+/* qcoop_session_2026-12-29_19-29_Unified_Log_Analysis.md: when the session began, then its title. Safe on every system */
+export function filename(s, ext = "md") {
+  const d = new Date(s.created * 1000), two = (n) => String(n).padStart(2, "0");
+  const name = String(s.title || "").replace(/[^\p{L}\p{M}\p{N}.-]+/gu, "_").slice(0, 100).replace(/^[_.-]+|[_.-]+$/g, "");
+  return ["qcoop_session", [d.getFullYear(), two(d.getMonth() + 1), two(d.getDate())].join("-"), two(d.getHours()) + "-" + two(d.getMinutes()), name].filter(Boolean).join("_") + "." + ext;
 }
 export { hash };

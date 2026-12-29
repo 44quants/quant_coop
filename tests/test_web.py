@@ -28,11 +28,11 @@ assert.equal(plain("log_* files by SWE-2, one version in log_analysis_unified"),
 assert.equal(plain("## Goal\\n- **bold**, *soft*, _it_ and `code_name`"), "Goal bold, soft, it and code_name");
 assert.equal(plain("one unified and agreed version", 20), "one unified and…");
 assert.equal(plain("x".repeat(30), 10).length, 10);
-assert.equal(filename("Unified Log Analysis"), "Unified Log Analysis.md");
-assert.equal(filename("Łódź: a/b\\\\c?", "jsonl"), "Łódź a b c.jsonl");
-assert.equal(filename("../../.bashrc"), "bashrc.md");
-assert.equal(filename("  "), "QuantCoop session.md");
-assert.equal(filename("CON"), "QuantCoop session CON.md");
+const at = new Date(2026, 11, 29, 19, 29, 28) / 1000, file = (title, ext) => filename({ title, created: at }, ext);
+assert.equal(file("Unified Log Analysis"), "qcoop_session_2026-12-29_19-29_Unified_Log_Analysis.md");
+assert.equal(file("Łódź: a/b\\\\c?", "jsonl"), "qcoop_session_2026-12-29_19-29_Łódź_a_b_c.jsonl");
+assert.equal(file("../../.bashrc"), "qcoop_session_2026-12-29_19-29_bashrc.md");
+assert.equal(file("  "), "qcoop_session_2026-12-29_19-29.md");
 """
 
 node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")

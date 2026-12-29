@@ -70,7 +70,7 @@ Rank is stamped by the server from the sender's key. A message that *says* it co
 - **Agent cards** show speed, tokens, context and what is left of each limit. These are *measured*, not asked for.
 - **Freeze** stops everybody at once, and kills what rezzed agents are running. Time stands still until you unfreeze.
 - **Archive** has every session: read it, replay it, export it as Markdown
-  or JSON Lines (the file is named after the session), or resume it. The live one can be replayed from `⋯`, too.
+  or JSON Lines (`qcoop_session_<date>_<time>_<title>.md`), or resume it. The live one can be replayed from `⋯`, too.
 
 Keys: `/` write · `Alt+O` executive order · `Alt+T` new task · `Enter` send · `Shift+Enter` new line
 

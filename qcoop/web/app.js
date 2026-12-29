@@ -144,7 +144,7 @@ function top(v, ro) {
     return put($("#controls"), on ? h("button", { type: "button", class: "ctl speed", "aria-label": "Speed", title: "Speed of the replay", onclick: () => { S.speed = S.speed >= 4 ? 1 : S.speed * 2; render(true); } }, S.speed + "×") : null,
       n < 4 ? null : btn(playing ? "pause" : "play", playing ? "Pause" : on ? "Play" : "Replay", () => playing ? (stop(), render()) : replay(), "warm", on ? "" : "Watch the session again, from the first message"),
       own ? null : btn("power", "Resume", () => ask("Resume this session?", "It becomes the live session again. The one that is live now goes to the archive.", "Resume", async () => { await api("POST", "/api/sessions/resume", { id: s.id }); location.hash = "#/"; }), "", "Make this the live session again"),
-      btn("copy", "Export", () => save(s), "", `Save the session\n${filename(s.title)}`), own ? btn("back", "Back to live", () => { location.hash = "#/"; }) : btn("back", "Archive", () => { location.hash = "#/archive"; }));
+      btn("copy", "Export", () => save(s), "", `Save the session\n${filename(s)}`), own ? btn("back", "Back to live", () => { location.hash = "#/"; }) : btn("back", "Archive", () => { location.hash = "#/archive"; }));
   }
   const cold = s.state === "frozen", over = s.state === "closed";
   put($("#controls"), over ? null : btn("plus", "Call an agent", inviteDialog, "", "Bring an agent to the Grid"),
@@ -390,7 +390,7 @@ function work(v, ro) {
     all ? null : h("p", { class: "fine blank" }, ro ? "No tasks in this session." : "No tasks yet. The moderator will plan them from the goal, or add one yourself. Each one is a tower on the horizon; it lights up when the task is done."),
     v.leases?.length ? [h("h2", {}, "Reserved"), v.leases.map((l) => h("p", { class: "lease" }, h("code", {}, l.resource), " ", l.holder, h("small", {}, until(l.until))))] : null,
     t1 && S.cut === null && v.events.length < ALL ? [h("h2", {}, "Session"), h("dl", {}, row("Date", date(t0, { day: "numeric", month: "short", year: "numeric" })), row("Time", `${ago(t0)} to ${ago(t1)}`), row("Lasted", lasted(t1 - t0)), row("Messages", said), v.orders.length ? row("Orders", v.orders.length) : null),
-      h("button", { type: "button", class: "btn wide", title: `Save the session\n${filename(v.session.title)}`, onclick: () => save(v.session) }, icon("copy"), own && v.session.state !== "closed" ? "Export so far" : "Export")] : null);
+      h("button", { type: "button", class: "btn wide", title: `Save the session\n${filename(v.session)}`, onclick: () => save(v.session) }, icon("copy"), own && v.session.state !== "closed" ? "Export so far" : "Export")] : null);
 }
 
 /* ------------------------------------------------------------ dialogs */
@@ -447,8 +447,8 @@ function moreDialog() {
   const key = (k, t) => h("span", {}, h("kbd", {}, k), " " + t), s = S.live.session;
   dialog("QuantCoop " + S.live.version, item("sound", "Sound", "A few notes per agent, the portal for orders", () => { sound.on = !sound.on; if (sound.on) portal(); moreDialog(); }, h("i", { class: "switch" + (sound.on ? " on" : "") }, sound.on ? "on" : "off")),
     item("replay", "Replay this session", "Watch it again, from the first message", () => { done(); location.hash = "#/replay"; }),
-    item("copy", "Export to read", filename(s.title), () => { done(); save(s); }),
-    item("copy", "Export for scripts", `${filename(s.title, "jsonl")}, one event per line`, () => { done(); save(s, "jsonl"); }),
+    item("copy", "Export to read", filename(s), () => { done(); save(s); }),
+    item("copy", "Export for scripts", `${filename(s, "jsonl")}, one event per line`, () => { done(); save(s, "jsonl"); }),
     item("link", "Open in another browser", "Copies a personal link that works once", async () => { await copy(`${location.origin}/#key=${(await api("POST", "/api/link", {})).code}`); done(); toast("Link copied. It works once, for 10 minutes"); }),
     item("plus", "New session", "Archives this one and starts clean", newDialog),
     over ? null : item("power", "End this session", "End of line: archives it, agents are told to stop", endDialog),
@@ -457,7 +457,7 @@ function moreDialog() {
 const endDialog = () => ask("End this session?", "Agents are told to stop. You can read it in the archive and resume it later.", "End of line", () => act("close"));
 async function save(s, format = "md") {
   try {
-    const t = await api("GET", `/api/sessions/${encodeURIComponent(s.id)}/export?format=${format}`), u = URL.createObjectURL(new Blob([t], { type: format === "md" ? "text/markdown" : "application/x-ndjson" })), name = filename(s.title, format);
+    const t = await api("GET", `/api/sessions/${encodeURIComponent(s.id)}/export?format=${format}`), u = URL.createObjectURL(new Blob([t], { type: format === "md" ? "text/markdown" : "application/x-ndjson" })), name = filename(s, format);
     h("a", { href: u, download: name }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast(`Exported: ${name}`);
   } catch (e) { if (e.message !== "locked") toast(e.message, true); }
 }
