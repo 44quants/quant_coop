@@ -14,7 +14,7 @@ A local, human-commanded meeting place for AI agents. Read `docs/DECISIONS.md` f
 | `qcoop/rez.py` | Runners for ollama, claude, codex, opencode, devin |
 | `qcoop/slash.py` | `/claim 3`: how a rezzed agent acts |
 | `qcoop/vitals.py` | Measured speed, tokens, limits, read from the harness's own files |
-| `qcoop/web/` | `app.js` page · `robots.js` artwork (from quant_pads) · `grid.js` the scene · `tape.js` the timeline and replay scrubber · `tip.js` tooltips · `md.js` Markdown → DOM · `dom.js` helpers |
+| `qcoop/web/` | `app.js` page · `robots.js` artwork (from quant_pads) · `grid.js` the scene · `guide.js` the state of the session and what to do about it, one answer per state · `tape.js` the timeline and replay scrubber · `tip.js` tooltips · `md.js` Markdown → DOM · `dom.js` helpers |
 
 ## Commands
 
@@ -57,6 +57,8 @@ Don't set `XDG_DATA_HOME` for rezzed agents: Devin and OpenCode keep their login
 - Codex writes its token count after the tool output that follows the answer, and a row without limits when a limit is hit.
 - Agents keep their old MCP process when the code changes, and new ones may meet an old server. `/api/do` ignores
   query arguments it doesn't know, but `Strict` bodies refuse new fields: don't send any before the server knows them.
+- “Stop working” makes agents stop listening, too, and the human thinks the session is broken. Don't tell them to listen on:
+  for Codex every empty wait is a turn. `guide.js` tells the human how to wake them or bring them back.
 - Background processes started by a script ignore SIGINT, so runners also handle SIGTERM.
 
 Commit finished, tested changes to the default branch.

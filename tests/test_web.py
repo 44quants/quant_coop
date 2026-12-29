@@ -35,6 +35,41 @@ assert.equal(file("../../.bashrc"), "qcoop_session_2026-12-29_19-29_bashrc.md");
 assert.equal(file("  "), "qcoop_session_2026-12-29_19-29.md");
 """
 
+GUIDE = """
+import assert from "node:assert";
+const { advise, audience, leader } = await import(process.argv[1]);
+const now = 1e6, bot = (name, o = {}) => ({ name, state: "in", rank: 1, away: false, ears: true, heard: now, seen: now, status: "idle", activity: "", ...o });
+const v = (crew, tasks = [], state = "open", goal = "Build it") => ({ session: { state, goal }, crew, tasks: tasks.map((s, i) => ({ id: i + 1, state: s, owner: "Codex" })) });
+const is = (view, title, acts, o) => { const g = advise(view, now, o); assert.match(g.title, title); assert.deepEqual(g.acts, acts, g.title); assert.ok(g.text); return g; };
+const boss = bot("Claude", { rank: 2 }), codex = bot("Codex"), off = { away: true, ears: false, seen: now - 4000 }, mute = { ears: false, heard: now - 4000 };
+is(v([], [], "open", ""), /Set the goal/, ["goal"]);
+is(v([]), /Call your agents/, ["invite"]);
+is(v([bot("Codex", { state: "knocking" })]), /Codex wants to come in/, []);
+is(v([boss, bot("A", { state: "knocking" }), bot("B", { state: "knocking" })]), /A and B want/, ["admit"]);
+is(v([codex, bot("Devin")]), /Choose a moderator/, ["appoint"]);
+is(v([boss, codex]), /Ready/, ["add"]);
+is(v([boss, codex], ["open"]), /Waiting/, []);
+is(v([boss, bot("Codex", { status: "working" })], ["doing"]), /Codex is working/, []);
+is(v([boss, bot("Codex", { status: "working", ...mute })], ["doing"]), /still working/, []);
+is(v([codex], ["review"]), /review/, ["task"]);
+is(v([codex], ["blocked"]), /stuck/, ["task"]);
+is(v([boss, codex], ["done", "done"]), /All 2 tasks are done/, ["end", "replay"]);
+is(v([bot("Claude", { rank: 2, ...mute }), bot("Codex", mute)], ["done"]), /The task is done/, ["end", "wake"]);
+is(v([bot("Claude", { rank: 2, ...mute })], ["doing"]), /Nobody is listening/, ["wake", "end"]);
+assert.match(is(v([bot("Claude", off), bot("Codex", off)], ["done", "done"]), /All agents are offline/, ["end", "back"]).text, /All 2 tasks are done/);
+assert.match(is(v([bot("Claude", off)], ["done", "doing"]), /Claude is offline/, ["back", "end"]).text, /1 of 2 tasks is not finished/);
+is(v([bot("Claude", { state: "out" })]), /left/, ["back", "end"]);
+is(v([boss], [], "frozen"), /Frozen/, ["thaw"]);
+is(v([boss], ["done"], "closed"), /ended/, ["new", "reopen"]);
+is(v([boss], ["done"], "closed"), /archive/, ["resume"], { ro: true });
+is(v([boss], ["done"], "closed"), /Replay/, [], { ro: true, cut: 3 });
+assert.equal(audience(v([boss, codex]), [], now), "");
+assert.match(audience(v([boss, bot("Codex", off)]), [], now), /^Codex is offline and gets this later/);
+assert.match(audience(v([boss, bot("Codex", off)]), ["Codex"], now), /It gets this when it comes back/);
+assert.match(audience(v([bot("Codex", mute)]), [], now), /isn't listening/);
+assert.equal(leader([{ kind: "rank", data: { robot: "Claude" } }, { kind: "say", data: {} }]), "Claude");
+"""
+
 node = pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
 
 
@@ -48,6 +83,11 @@ def run(script, module):
 def test_names_survive_and_files_are_named_after_the_session():
     # a goal once lost the underscores of its file names and was cut in the middle of one
     run(TEXT, "md.js")
+
+
+@node
+def test_every_state_says_what_to_do():
+    run(GUIDE, "guide.js")
 
 
 def test_no_grey_browser_tooltips():

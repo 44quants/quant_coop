@@ -373,9 +373,10 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
         who, row = robot(r)
         if row["state"] != "in":
             raise Nope(403, "you are at the door: call listen and wait for the human to let you in")
-        top = coop._top()
+        top, news = coop._top(), coop.missed(row)
         coop.listen(who, top)             # the briefing already says it all
-        return {"text": speak.briefing(coop, who.name, how[:600]), "cursor": top, "rank": who.rank}
+        coop.briefed(who.id)
+        return {"text": speak.briefing(coop, who.name, how[:600], news), "cursor": top, "rank": who.rank}
 
     @app.get("/api/board")
     async def board(r: Request):

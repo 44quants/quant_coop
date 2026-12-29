@@ -74,7 +74,7 @@ canvas { image-rendering: pixelated; }
 
 /* ---------------------------------------------------------------- frame */
 #notice { flex: none; background: var(--bad); color: #200502; padding: 7px 16px; font-size: 13px; font-weight: 600; }
-#main { flex: 1; min-height: 0; display: grid; grid-template-columns: 312px minmax(0, 1fr) 328px; gap: var(--gap); padding: var(--gap); }
+#main { flex: 1; min-height: 0; display: grid; grid-template-columns: 312px minmax(0, 1fr) 328px; grid-template-rows: auto minmax(0, 1fr); gap: calc(var(--gap) + 3px) var(--gap); padding: var(--gap); }
 #main > * { min-height: 0; min-width: 0; }
 /* four framed panels on a darker page. The title sits on the frame, so it takes no room */
 .panel { position: relative; background: var(--panel); border: 1px solid var(--frame); }
@@ -187,8 +187,16 @@ dialog select { appearance: none; padding-right: 34px; background-image: linear-
 .mission::before { content: ""; position: absolute; inset: 1px; z-index: -1; background: #0c1f2a; clip-path: var(--cut); } .mission header { display: flex; align-items: baseline; font: 22px/1.2 var(--pix); color: var(--white); margin-bottom: 6px; } .mission time { margin-left: auto; font-family: var(--body); } .mission .md { color: var(--text); }
 .day { display: flex; align-items: center; gap: 14px; margin-top: 18px; font: 11px/16px var(--pix); color: var(--dim); } .day:first-child { margin-top: 0; } .day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 
+/* where things stand and what to do: always in sight, never scrolled away */
+#main > :is([data-panel=crew], [data-panel=talk]) { grid-row: 1 / -1; } #main > [data-panel=crew] { grid-column: 1; } #main > [data-panel=talk] { grid-column: 2; } #main > :is(#guide, [data-panel=work]) { grid-column: 3; }
+#guide { --tone: var(--cyan); font-size: 13px; line-height: 1.5; } #guide.ok { --tone: var(--ok); } #guide.warn { --tone: var(--boss); } #guide.calm { --tone: var(--ice); }
+#guide { border-color: color-mix(in srgb, var(--tone) 55%, var(--panel)); background: color-mix(in srgb, var(--tone) 7%, var(--panel)); } #guide::after { --k: linear-gradient(var(--tone) 0 0) no-repeat; } #guide .label { color: var(--tone); background: linear-gradient(var(--deep) 50%, color-mix(in srgb, var(--tone) 7%, var(--panel)) 50%); }
+#now { padding: 17px 16px 15px; max-height: 44vh; overflow-y: auto; } #now h3 { font-size: 16.5px; line-height: 1.3; color: var(--tone); } #now p { margin-top: 4px; text-wrap: pretty; } #now .acts { justify-content: flex-start; margin-top: 11px; }
+#guide.busy h3::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 9px; background: var(--tone); animation: beat 1.4s steps(2) infinite; } @keyframes beat { 50% { opacity: .25; } }
+#late { color: var(--boss); margin: 0 0 7px; } .chip.off:not(.on) { color: var(--faint); border-style: dashed; }
+
 /* what the session came to */
-.wrap { border: 1px solid var(--ok); padding: 12px 14px 14px; margin-bottom: 24px; background: #7df5c90d; font-size: 13px; } .wrap h2 { color: var(--ok); margin-bottom: 4px; } .wrap p { color: var(--dim); } .wrap .acts { margin-top: 12px; justify-content: flex-start; } .wrap .btn.main { padding-left: 9px; } .wrap + h2 { margin-top: 0 !important; }
+.steps { margin: 16px 0 0; padding-left: 22px; } .steps li + li { margin-top: 14px; } .steps li::marker { font-family: var(--pix); color: var(--cyan); } .steps .codebox { margin-top: 6px; } .steps b { color: var(--white); }
 dl { margin: 0; font-size: 13px; } dl div { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line); } dt { color: var(--dim); } dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; } .btn.wide { width: 100%; margin-top: 12px; }
 
 /* ---------------------------------------------------------------- tooltips: tip.js places them */
@@ -204,7 +212,7 @@ dl { margin: 0; font-size: 13px; } dl div { display: flex; justify-content: spac
 @media (max-width: 940px) {
   :root { --stage: 236px; } #tabs { flex: none; display: grid; grid-template-columns: 1fr 1fr 1fr; border-bottom: 1px solid var(--line); } #tabs button { background: none; border: 0; padding: 8px; font: 16.5px var(--pix); color: var(--dim); }
   body[data-tab=crew] [data-tab=crew], body[data-tab=talk] [data-tab=talk], body[data-tab=work] [data-tab=work] { color: var(--ice) !important; box-shadow: inset 0 -2px var(--ice); }
-  #main { grid-template-columns: minmax(0, 1fr); padding: 0; } #main > .panel { display: none; border: 0; } #main .label, #main .panel::after { display: none; } body[data-tab=crew] #main > [data-panel=crew], body[data-tab=work] #main > [data-panel=work], body[data-tab=talk] #main > [data-panel=talk] { display: flex; }
+  #main { display: flex; flex-direction: column; gap: 0; padding: 0; } #main > [data-panel] { flex: 1; } #guide { order: -1; margin: 14px 10px 8px; flex: none; } #now { padding: 9px 12px 10px; } #now .acts { margin-top: 8px; } #main > [data-panel] { display: none; border: 0; } #main .label, #main .panel::after { display: none; } body[data-tab=crew] #main > [data-panel=crew], body[data-tab=work] #main > [data-panel=work], body[data-tab=talk] #main > [data-panel=talk] { display: flex; }
   .need { flex-wrap: wrap; } .sess { grid-template-columns: 70px minmax(0, 1fr) 30px; } .heads { display: none; } body:not(.ro) #tape { display: none; } .goal { max-width: 100%; } #top { padding-inline: 12px; gap: 10px; } #controls { gap: 5px; }
 }
 @media (max-width: 640px) {

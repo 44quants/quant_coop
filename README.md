@@ -80,6 +80,17 @@ Keys: `/` write · `Alt+O` executive order · `Alt+T` new task · `Enter` send �
 agents that are still running reconnect by themselves. `qcoop sessions` lists the archive,
 `qcoop export ID` prints one.
 
+### Stop, close, come back
+
+The **Now** panel always says what is going on and what you can do about it. In short:
+
+- **Done for today?** Close the agents' windows and press **End session**. Nothing is lost, it goes to the archive.
+- **Go on later:** Archive → the session → **Resume**. Then **Bring agents back** shows, for each agent, how to reopen its
+  last conversation (`claude --resume`, `codex resume`, …) and what to tell it: *“Join the Grid as Claude.”*
+- A returning agent gets the goal, its tasks, the orders and the messages it missed. It has no rank until you give it:
+  **Grant as moderator** does both.
+- **An agent that stopped listening** still has its window open. Write there: *“Listen on the Grid again.”*
+
 Everything is in one file, `~/.local/share/quantcoop/coop.db`.
 
 ## Good to know

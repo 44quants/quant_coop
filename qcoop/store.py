@@ -144,6 +144,7 @@ class Coop:
         self.sid = ""
         self.on_event = lambda ev: None       # the server hangs its wake-up here
         self.ears: dict[int, int] = {}        # robot id -> open listen calls; the server counts them
+        self._unread: dict[int, int] = {}     # robot id -> where it stopped reading, until it is briefed
         self._heard: dict[int, float] = {}    # when the agent itself last called; `seen` is only its process
         self._said: dict[int, float] = {}     # when it last told us what it is doing
         self._acts: dict[int, deque] = {}
@@ -329,6 +330,8 @@ class Coop:
             raise Nope(429, "the Grid is full")
         token = secrets.token_urlsafe(32)
         top = self._top()                     # a new key is a new mind: the briefing tells it the past, not the news
+        if old and old["state"] != "out":     # it only went offline: the briefing shows what was said to it since
+            self._unread.setdefault(old["id"], old["cursor"])
         vals = (clean(harness, 24, True).lower() or "shell", clean(model, 60, True), clean(role, 200, True),
                 WORKER, "in" if good else "knocking", digest(token), now)
         if old:      # same name, new token: whatever rank it had is gone, only the human gives ranks
@@ -393,6 +396,7 @@ class Coop:
     def _gone(self, b: dict, who: Actor, kind: str) -> dict:
         self.db.execute("UPDATE robots SET state='out', rank=?, token=? WHERE id=?",
                         (WORKER, digest(secrets.token_hex(16)), b["id"]))
+        self._unread.pop(b["id"], None)
         self.db.execute("DELETE FROM leases WHERE session=? AND holder=?", (self.sid, b["name"]))
         self.db.execute("UPDATE tasks SET owner=NULL, state='open', updated=? WHERE session=? AND owner=? "
                         "AND state IN('doing','blocked','open')", (self.now(), self.sid, b["name"]))
@@ -737,7 +741,8 @@ class Coop:
             if k == "join":                   # back again: is there unfinished work?
                 left = self._one("SELECT 1 x FROM tasks WHERE session=? AND owner=? AND state IN('open','doing','blocked')",
                                  self.sid, name)
-                return bool(left), bool(left)
+                back = bool(left or self.missed(me))
+                return back, back
             return False, False
         mine = name in ev["to"]
         if k == "say":
@@ -786,6 +791,15 @@ class Coop:
                 out.append(ev)
                 wake |= w
         return out, wake, top
+
+    def missed(self, me: dict) -> list[dict]:
+        """Messages worth waking for since a robot that is back last said how far it had read. The rest is on the board."""
+        if me["id"] not in self._unread:
+            return []
+        return [e for e in self.events(after=self._unread[me["id"]], limit=5000) if e["kind"] == "say" and self.hears(me, e)[1]]
+
+    def briefed(self, bid: int) -> None:
+        self._unread.pop(bid, None)
 
     def _top(self) -> int:
         return self._one("SELECT coalesce(max(seq),0) m FROM events")["m"]

@@ -343,3 +343,32 @@ def test_export_reads_like_a_story(coop):
     assert "Claude requests access" in text and "Claude joins" in text and "· knock ·" not in text
     s = coop.sessions()[0]
     assert s["crew"] == "Claude/claude/1" and s["last"]
+
+
+def test_what_was_said_while_the_window_was_closed(coop, clock):
+    a = robot(coop, "A")
+    coop.say(USER, "read long ago", "A")
+    heard(coop, a)
+    clock.t += AWAY_AFTER + 1
+    coop.say(USER, "check the numbers again", "A")
+    a2 = robot(coop, "A")
+    evs, wake, _ = coop.listen(a2())
+    assert [e["kind"] for e in evs] == ["join"] and wake       # worth a turn, though it owns no task
+    me = coop._robot("A")
+    news = coop.missed(me)
+    assert [e["body"] for e in news] == ["check the numbers again"]
+    text = speak.briefing(coop, "A", "", news)
+    assert "WHILE YOU WERE AWAY" in text and "\n| check the numbers again" in text
+    coop.briefed(me["id"])
+    assert coop.missed(me) == [] and "WHILE YOU" not in speak.briefing(coop, "A", "", [])
+    coop.say(USER, "for the old one", "A")
+    coop.kick(USER, "A")                        # thrown out: whoever takes the name gets nothing of it
+    robot(coop, "A")
+    assert coop.missed(coop._robot("A")) == []
+
+
+def test_missed_messages_are_cut_from_the_oldest():
+    evs = [{"seq": i, "kind": "say", "data": {}, "who": "human", "rank": 3, "to": ["A"], "task": None, "ts": 0, "body": f"m{i} " + "x" * 900}
+           for i in range(20)]
+    text = speak.missed(evs, "A", 60)
+    assert "m19 " in text and "m0 " not in text and "older ones left out" in text and len(text) < 7000

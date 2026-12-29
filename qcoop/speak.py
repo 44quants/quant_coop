@@ -185,11 +185,26 @@ problems. Review what is submitted: accept it, or return it with a reason. Repor
 at milestones and when a decision is theirs. You can give orders; use them for standing rules only."""
 
 
-def briefing(c: Coop, me: str, how: str) -> str:
+def missed(evs: list[dict], me: str, now: float, room: int = 6000) -> str:
+    """What was said to an agent while its window was closed: the newest, as much as fits."""
+    out: list[str] = []
+    for e in reversed(evs):
+        s = f"{since(now - e['ts'])} ago: {event(e, me)}"
+        room -= len(s)
+        if room < 0 and out:
+            out.append(f"({len(evs) - len(out)} older ones left out)")
+            break
+        out.append(s)
+    return "\n".join(["SAID TO YOU WHILE YOU WERE AWAY (you may have read the oldest already)", *reversed(out)]) if out else ""
+
+
+def briefing(c: Coop, me: str, how: str, news: list[dict] | None = None) -> str:
     b = c.robot_view(me)
     mod = c.moderator()
     rules = RULES.format(mod=" (that is you)" if mod == me else f" ({mod})" if mod else " (nobody yet; the human leads)")
     parts = [f"Greetings, program. You are {me}, on the Grid.", board(c, me), "", rules]
     if b["rank"] == MODERATOR:
         parts += ["", MOD]
+    if news:
+        parts += ["", missed(news, me, c.now())]
     return "\n".join(parts + ["", how])
