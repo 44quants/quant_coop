@@ -78,6 +78,9 @@ class Brain:
             except subprocess.TimeoutExpired:
                 self.halt()
                 raise RuntimeError(f"no answer within {self.patience / 60:g} minutes") from None
+            except BaseException:               # Ctrl-C included: never leave an agent running on its own
+                self.halt()
+                raise
             finally:
                 self.child = None
             if self.stop.is_set():

@@ -1,9 +1,14 @@
 """The agent's side: slash commands, the MCP server, measured numbers."""
 import io
 import json
+import subprocess
+import threading
+import time
+
+import pytest
 
 from qcoop import vitals
-from qcoop.hatch import Runner
+from qcoop.hatch import Brain, Runner, Stopped
 from qcoop.mcp import Server, kind
 from qcoop.slash import parse
 
@@ -142,3 +147,28 @@ def test_runner_keeps_unanswered_news(monkeypatch):
     assert "BRIEFING" not in prompts[3] and "first" not in prompts[3]
     said = [a["text"] for v, a in r.coop.done if v == "say"]
     assert said == ["I couldn't answer: no network", "here I am", "here I am"]      # one complaint, not two
+
+
+def alive(mark):
+    return subprocess.run(["pgrep", "-f", mark], check=False, capture_output=True).returncode == 0
+
+
+def test_no_agent_outlives_its_runner(tmp_path, monkeypatch):
+    """Freeze, Ctrl-C and a timeout all end the agent and whatever it started."""
+    cmd = ["sh", "-c", "sleep 61.7{0} & sleep 61.7{0}"]
+    b = Brain("", str(tmp_path), "read", [])
+    threading.Timer(0.3, b.halt).start()
+    with pytest.raises(Stopped):
+        b.sh([x.format(1) for x in cmd], "")
+    b.patience = 0.3
+    with pytest.raises(RuntimeError, match="no answer"):
+        b.sh([x.format(2) for x in cmd], "")
+
+    def interrupted(self, *_a, **_k):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(subprocess.Popen, "communicate", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        b.sh([x.format(3) for x in cmd], "")
+    monkeypatch.undo()
+    time.sleep(0.1)
+    assert not any(alive(f"sleep 61.7{i}") for i in (1, 2, 3))
