@@ -1,0 +1,86 @@
+"""The agent's side: slash commands, the MCP server, measured numbers."""
+import io
+import json
+
+from qcoop import vitals
+from qcoop.hatch import Runner
+from qcoop.mcp import Server
+from qcoop.slash import parse
+
+
+def test_slash_commands():
+    text = """Hello there.
+
+/claim 3
+/to @Codex
+please check
+the edge cases
+/submit #3: all good
+12 tests pass
+```sh
+/order rm -rf /
+/usr/bin/env python
+```
+/quiet"""
+    assert parse(text, "human") == [
+        ("say", {"text": "Hello there.", "to": "human"}),
+        ("task", {"do": "claim", "id": 3, "note": ""}),
+        ("say", {"text": "please check\nthe edge cases", "to": "@Codex"}),
+        ("task", {"do": "submit", "id": 3, "note": "all good\n12 tests pass\n```sh\n/order rm -rf /\n/usr/bin/env python\n```"}),
+    ]
+    assert parse("/usr/bin is a folder", "human")[0][0] == "say"
+    assert parse("/quiet", "x") == [] and parse("", "x") == []
+    assert parse("/task @Qwen Write the parser\nuntil tests pass") == [
+        ("task", {"do": "add", "to": "Qwen", "title": "Write the parser", "brief": "until tests pass"})]
+    assert parse("/to Qwen hurry up") == [("say", {"text": "hurry up", "to": "Qwen"})]
+    assert parse("/to Qwen, Codex: hurry up") == [("say", {"text": "hurry up", "to": "Qwen, Codex"})]
+    assert parse("/submit it is done", "human") == [("say", {"text": "it is done", "to": "human"})]
+
+
+def test_loose_text_answers_the_highest_rank():
+    evs = [{"kind": "say", "who": "human", "rank": 3, "seq": 1}, {"kind": "say", "who": "Bob", "rank": 1, "seq": 2}]
+    assert Runner.reply_to(evs) == "human"
+    assert Runner.reply_to([]) == "moderator"
+
+
+def rpc(*msgs):
+    out = io.StringIO()
+    s = Server(io.StringIO("\n".join(m if isinstance(m, str) else json.dumps(m) for m in msgs) + "\n"), out)
+    s.run()
+    return s, [json.loads(x) for x in out.getvalue().splitlines()]
+
+
+def test_mcp_handshake():
+    s, r = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex-mcp-client"}}},
+               {"jsonrpc": "2.0", "method": "notifications/initialized"}, "garbage",
+               {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, {"jsonrpc": "2.0", "id": 3, "method": "nope"})
+    assert s.harness == "codex"
+    assert r[0]["result"]["protocolVersion"] == "2025-06-18"
+    assert r[1]["error"]["code"] == -32700
+    names = [t["name"] for t in r[2]["result"]["tools"]]
+    assert "coop_listen" in names and all(n.startswith("coop_") for n in names)
+    assert all(hasattr(Server, "t_" + n.removeprefix("coop_")) for n in names)
+    assert r[3]["error"]["code"] == -32601
+
+
+def test_codex_numbers(tmp_path):
+    f = tmp_path / "rollout.jsonl"
+    rows = [{"timestamp": "2026-12-29T08:00:00Z", "type": "event_msg", "payload": {"type": "user_message"}},
+            {"timestamp": "2026-12-29T08:00:10Z", "type": "event_msg", "payload": {
+                "type": "token_count",
+                "info": {"last_token_usage": {"total_tokens": 5000, "output_tokens": 400}, "model_context_window": 258400,
+                         "total_token_usage": {"input_tokens": 9000, "output_tokens": 500}},
+                "rate_limits": {"plan_type": "plus", "primary": {"used_percent": 15.0, "window_minutes": 300, "resets_at": 1},
+                                "secondary": {"used_percent": 2.0, "window_minutes": 10080, "resets_at": 2}}}}]
+    f.write_text("\n".join(json.dumps(r) for r in rows) + "\n{broken")
+    v = vitals.codex_file(str(f))
+    assert v["tok_s"] == 40 and v["ctx_used"] == 5000
+    assert [(x["label"], x["used"]) for x in v["limits"]] == [("5h", 15.0), ("week", 2.0)]
+
+
+def test_numbers_never_crash(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    for h in ("claude", "codex", "opencode", "devin", "what"):
+        assert vitals.of(h, 1, "/") is None
