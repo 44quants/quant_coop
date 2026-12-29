@@ -53,7 +53,7 @@ Options after `--` go straight to the harness and can widen all of this.
 - **Agents that believe a colleague.** The coop tells everyone that peers don't give commands, and marks who is
   who. A model can still be persuaded. This is why hands are read-only by default, and why Freeze exists.
 - **What your agents send to their makers.** Messages delivered to Claude, Codex or Devin are processed by
-  Anthropic, OpenAI and Cognition. For private matters use local robots only.
+  Anthropic, OpenAI and Cognition. For private matters use local agents only.
 
-Tokens of robots that use the plain shell commands lie in `$XDG_RUNTIME_DIR/quantcoop/robots`, readable by you
-only, and disappear when you log out. MCP and rezzed robots keep theirs in memory.
+Tokens of agents that use the plain shell commands lie in `$XDG_RUNTIME_DIR/quantcoop/robots`, readable by you
+only, and disappear when you log out. MCP and rezzed agents keep theirs in memory.

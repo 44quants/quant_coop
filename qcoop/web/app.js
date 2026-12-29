@@ -101,7 +101,7 @@ function build() {
   scene = grid(place); put($("#sky"), scene.els); scene.start();
   setInterval(() => { for (const t of document.querySelectorAll("time[data-ts]")) t.textContent = ago(+t.dataset.ts); }, 30000);
   composer();
-  put($("#tabs"), [["crew", "Robots"], ["talk", "Talk"], ["work", "Work"]].map(([id, t]) => h("button", { type: "button", data: { tab: id }, onclick: () => { S.tab = id; document.body.dataset.tab = id; } }, t)));
+  put($("#tabs"), [["crew", "Agents"], ["talk", "Talk"], ["work", "Work"]].map(([id, t]) => h("button", { type: "button", data: { tab: id }, onclick: () => { S.tab = id; document.body.dataset.tab = id; } }, t)));
   document.body.dataset.tab = S.tab;
 }
 const memo = {};
@@ -127,7 +127,7 @@ function top(v, ro) {
   put($("#who"),
     h("div", { class: "brand" }, h("b", {}, "Quant", h("i", {}, "Coop")), s.state === "frozen" ? h("span", { class: "pill ice" }, "frozen") : s.state === "closed" && !ro ? h("span", { class: "pill" }, "end of line") : null, ro ? h("span", { class: "pill" }, "archive") : null),
     h("div", { class: "now" }, h("h1", {}, ro ? s.title : h("button", { class: "bare", title: "Change title and goal", onclick: goalDialog }, s.title)),
-      h("p", { class: "goal", title: s.goal || null }, s.goal ? inline(plain(s.goal, 260)) : ro ? "" : h("button", { class: "bare hint", onclick: goalDialog }, "What is the goal? Set it, and every robot hears it."))));
+      h("p", { class: "goal", title: s.goal || null }, s.goal ? inline(plain(s.goal, 260)) : ro ? "" : h("button", { class: "bare hint", onclick: goalDialog }, "What is the goal? Set it, and every agent hears it."))));
   const btn = (ic, t, fn, cls = "", tip = "") => h("button", { type: "button", class: "ctl " + cls, onclick: fn, title: tip || t }, icon(ic), h("span", {}, t));
   if (ro) {
     const n = S.aevents.length;
@@ -137,8 +137,8 @@ function top(v, ro) {
       btn("copy", "Export", () => save(s.id)), btn("back", "Archive", () => { location.hash = "#/archive"; }));
   }
   const cold = s.state === "frozen", over = s.state === "closed";
-  put($("#controls"), over ? null : btn("plus", "Call a robot", inviteDialog, "", "Bring an agent to the Grid"),
-    over ? btn("plus", "New session", newDialog, "warm") : btn(cold ? "play" : "pause", cold ? "Unfreeze" : "Freeze", () => act("freeze", { on: !cold }), cold ? "warm" : "ice", cold ? "Let every robot carry on" : "Stop every robot right now"),
+  put($("#controls"), over ? null : btn("plus", "Call an agent", inviteDialog, "", "Bring an agent to the Grid"),
+    over ? btn("plus", "New session", newDialog, "warm") : btn(cold ? "play" : "pause", cold ? "Unfreeze" : "Freeze", () => act("freeze", { on: !cold }), cold ? "warm" : "ice", cold ? "Let every agent carry on" : "Stop every agent right now"),
     btn("book", "Archive", () => { location.hash = "#/archive"; }), btn("more", "More", moreDialog, "square"));
 }
 
@@ -158,7 +158,7 @@ function line(list) {
   }
   place(spots);
   let hint = $("#line .empty");
-  if (!list.length && !S.archive) { if (!hint) box.append(h("button", { type: "button", class: "empty", onclick: inviteDialog }, "No programs on the Grid. Call the first robot")); } else hint?.remove();
+  if (!list.length && !S.archive) { if (!hint) box.append(h("button", { type: "button", class: "empty", onclick: inviteDialog }, "No programs on the Grid. Call the first agent")); } else hint?.remove();
 }
 function perform(e) {
   const el = nodes.get(e.who), d = e.data, color = e.rank === HUMAN ? TINT.user : e.rank === MOD ? TINT.boss : TINT.robot;
@@ -197,7 +197,7 @@ function gauge(label, left, tip, cls = "") {
 const STATE = (b) => b.away ? "offline" : b.muted ? "muted" : b.status === "working" ? "working" : b.status === "blocked" ? "stuck" : b.ears ? "ready" : "idle";
 function cards(crew, v, ro) {
   const row = [...crew].sort((a, b) => b.rank - a.rank);
-  put($("#crew"), h("h2", {}, "Robots", h("span", {}, crew.filter((b) => !b.away).length + " online")), row.map((b) => {
+  put($("#crew"), h("h2", {}, "Agents", h("span", {}, crew.filter((b) => !b.away).length + " online")), row.map((b) => {
     const x = b.vitals || {}, lim = x.limits || [], st = STATE(b);
     return h("article", { class: ["card", st, b.rank === MOD ? "boss" : ""].join(" ") },
       h("button", { type: "button", class: "face", onclick: () => pick(b.name), title: "Write to " + b.name }, head(b, { offline: "away", stuck: "blocked", working: "" }[st] ?? "")),
@@ -212,7 +212,7 @@ function cards(crew, v, ro) {
       lim.map((l) => gauge(l.label, 100 - l.used, `${Math.round(100 - l.used)}% of the ${l.label} limit is left` + (l.resets ? `, resets in ${until(l.resets)}` : ""))),
       x.ctx_max && x.ctx_used ? gauge("context", 100 - 100 * x.ctx_used / x.ctx_max, `${num(x.ctx_used)} of ${num(x.ctx_max)} tokens of context in use`, "ctx") : null,
       x.source === "reported" ? h("p", { class: "fine" }, "self-reported") : null);
-  }), !crew.length && !ro ? h("div", { class: "blank" }, h("p", {}, "Robots show up here with their speed and what is left of their limits."), h("button", { type: "button", class: "btn", onclick: inviteDialog }, "Call a robot")) : null);
+  }), !crew.length && !ro ? h("div", { class: "blank" }, h("p", {}, "Agents show up here with their speed and what is left of their limits."), h("button", { type: "button", class: "btn", onclick: inviteDialog }, "Call an agent")) : null);
 }
 
 /* ------------------------------------------------------------ conversation */
@@ -242,7 +242,7 @@ function gather(e) {
 }
 function hello() {
   return h("div", { class: "hello" }, h("h2", {}, "Greetings, programs!"), h("p", {}, "The Grid is online and waits for its User. That is you."),
-    h("ol", {}, h("li", {}, h("b", {}, "Set the goal"), " in the title above."), h("li", {}, h("b", {}, "Call your robots."), " They request access, you grant it."), h("li", {}, h("b", {}, "Appoint a moderator"), " (⋯ on its card). It glows orange, plans the work and hands it out."), h("li", {}, h("b", {}, "Sign executive orders"), " when something must hold for everyone. They outrank the moderator.")));
+    h("ol", {}, h("li", {}, h("b", {}, "Set the goal"), " in the title above."), h("li", {}, h("b", {}, "Call your agents."), " They request access, you grant it."), h("li", {}, h("b", {}, "Appoint a moderator"), " (⋯ on its card). It glows orange, plans the work and hands it out."), h("li", {}, h("b", {}, "Sign executive orders"), " when something must hold for everyone. They outrank the moderator.")));
 }
 const toWhom = (e) => e.to.length ? [" to ", h("b", {}, e.to.map((n) => n === "human" ? "you" : n).join(", "))] : null;
 const stamp = (ts) => h("time", { title: new Date(ts * 1000).toLocaleString(), data: { ts } }, ago(ts));
@@ -291,7 +291,7 @@ function needs(v, ro) {
 /* ------------------------------------------------------------ composer */
 
 function composer() {
-  const ta = h("textarea", { rows: "1", placeholder: "Write to your robots", "aria-label": "Message", maxlength: "16000", onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } if (e.key === "Escape") { if (S.decree) decree(false); else ta.blur(); } }, oninput: grow });
+  const ta = h("textarea", { rows: "1", placeholder: "Write to your agents", "aria-label": "Message", maxlength: "16000", onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } if (e.key === "Escape") { if (S.decree) decree(false); else ta.blur(); } }, oninput: grow });
   const f = $("#composer");
   put(f, h("div", { class: "chips", id: "chips" }), h("div", { class: "row" }, ta, h("button", { type: "submit", class: "go", title: "Send (Enter)" }, icon("send"), h("span", {}, "Send"))));
   f.addEventListener("submit", (e) => { e.preventDefault(); send(); });
@@ -302,10 +302,10 @@ function chips() {
   const crew = inn(S.live), boss = crew.find((b) => b.rank === MOD), ta = $("#composer textarea");
   S.to = S.to.filter((n) => crew.some((b) => b.name === n));
   const chip = (t, on, fn, tip) => h("button", { type: "button", class: "chip" + (on ? " on" : ""), "aria-pressed": String(on), onclick: fn, title: tip }, t);
-  put($("#chips"), chip("Everyone", !S.to.length, () => { S.to = []; render(); }, "Wakes every robot"), crew.map((b) => chip([b.name, b === boss ? h("i", { class: "dot" }) : null], S.to.includes(b.name), () => { S.to = S.to.includes(b.name) ? S.to.filter((x) => x !== b.name) : [...S.to, b.name]; render(); ta.focus(); }, b === boss ? "The moderator" : "Write to " + b.name)),
+  put($("#chips"), chip("Everyone", !S.to.length, () => { S.to = []; render(); }, "Wakes every agent"), crew.map((b) => chip([b.name, b === boss ? h("i", { class: "dot" }) : null], S.to.includes(b.name), () => { S.to = S.to.includes(b.name) ? S.to.filter((x) => x !== b.name) : [...S.to, b.name]; render(); ta.focus(); }, b === boss ? "The moderator" : "Write to " + b.name)),
     h("button", { type: "button", class: "chip decree" + (S.decree ? " on" : ""), "aria-pressed": String(S.decree), onclick: () => decree(!S.decree), title: "Stands until you revoke it and outranks the moderator (Alt+O)" }, "Executive order"));
   $("#composer").classList.toggle("exec", S.decree);
-  ta.placeholder = S.decree ? "By order of the User…" : S.to.length ? "Write to " + S.to.join(", ") : boss ? `Write to everyone, or pick ${boss.name}` : "Write to your robots";
+  ta.placeholder = S.decree ? "By order of the User…" : S.to.length ? "Write to " + S.to.join(", ") : boss ? `Write to everyone, or pick ${boss.name}` : "Write to your agents";
   $("#composer .go span").textContent = S.decree ? "Sign" : "Send";
   const over = S.live.session.state === "closed"; ta.disabled = over; if (over) ta.placeholder = "End of line. This session is closed";
 }
@@ -323,7 +323,7 @@ function work(v, ro) {
   const orders = v.orders.filter((o) => !o.revoked), crew = inn(v), done = v.tasks.filter((t) => t.state === "done").length, all = v.tasks.filter((t) => t.state !== "dropped").length;
   put($("#work"),
     orders.length ? [h("h2", {}, "Orders in force"), orders.map((o) => { const who = crew.filter((b) => !o.to.length || o.to.includes(b.name)), left = who.filter((b) => !o.acks.includes(b.name) && b.name !== o.who);
-      return h("div", { class: "standing" + (o.rank === HUMAN ? " exec" : "") }, badge(o.no, o.rank === HUMAN, 36), h("div", {}, h("p", {}, inline(plain(o.body, 150))), h("p", { class: "fine" }, !who.length ? "nobody here yet" : left.length ? "not yet acknowledged by " + (left.length > 4 ? left.length + " robots" : left.map((b) => b.name).join(", ")) : "acknowledged by all")), ro ? null : h("button", { type: "button", class: "bare", title: "Revoke", "aria-label": "Revoke order " + o.no, onclick: () => ask(`Revoke order No. ${o.no}?`, plain(o.body, 200), "Revoke", () => act("revoke", { no: o.no })) }, icon("x"))); })] : null,
+      return h("div", { class: "standing" + (o.rank === HUMAN ? " exec" : "") }, badge(o.no, o.rank === HUMAN, 36), h("div", {}, h("p", {}, inline(plain(o.body, 150))), h("p", { class: "fine" }, !who.length ? "nobody here yet" : left.length ? "not yet acknowledged by " + (left.length > 4 ? left.length + " agents" : left.map((b) => b.name).join(", ")) : "acknowledged by all")), ro ? null : h("button", { type: "button", class: "bare", title: "Revoke", "aria-label": "Revoke order " + o.no, onclick: () => ask(`Revoke order No. ${o.no}?`, plain(o.body, 200), "Revoke", () => act("revoke", { no: o.no })) }, icon("x"))); })] : null,
     h("h2", {}, "Tasks", h("span", {}, all ? `${done} of ${all} done` : ""), ro ? null : h("button", { type: "button", class: "bare add", onclick: () => addDialog(), title: "Add a task (Alt+T)" }, icon("plus"))),
     LANES.map(([st, label]) => { const ts = v.tasks.filter((t) => t.state === st); if (st === "done") ts.reverse(); if (!ts.length) return null;
       const list = ts.map((t) => h("button", { type: "button", class: "job " + st, onclick: () => taskDialog(t) }, icon11(st), h("span", {}, h("b", {}, `${t.id}. `, t.title), h("small", {}, t.owner || "nobody yet"))));
@@ -348,7 +348,7 @@ function form(fields, yes, fn) {
     h("div", { class: "acts" }, h("button", { class: "btn main" }, yes)));
   return f;
 }
-const goalDialog = () => { const s = S.live.session; if (s.state === "closed") return; dialog("Title and goal", form([["title", "Title", "text", s.title], ["goal", "Goal", "area", s.goal, "What should exist when this is over? How will you know it is good?"]], "Tell the robots", (v) => act("goal", v))); };
+const goalDialog = () => { const s = S.live.session; if (s.state === "closed") return; dialog("Title and goal", form([["title", "Title", "text", s.title], ["goal", "Goal", "area", s.goal, "What should exist when this is over? How will you know it is good?"]], "Tell the agents", (v) => act("goal", v))); };
 const newDialog = () => dialog("New session", S.live.session.state === "closed" ? null : h("p", {}, "The current one goes to the archive. You can resume it any time."), form([["title", "Title", "text", "", "Leave empty for a surprise"], ["goal", "Goal", "area"]], "Begin", async (v) => { await api("POST", "/api/sessions/open", v); S.archive = null; location.hash = "#/"; }));
 const addDialog = () => dialog("Add a task", form([["title", "Task", "text"], ["brief", "Brief", "area", "", "What, why, and when is it done?"], ["to", "For", [["", "whoever takes it first"], ...inn(S.live).map((b) => [b.name, b.name])]]], "Add", (v) => act("task", { do: "add", ...v })));
 
@@ -374,19 +374,19 @@ const WAYS = {
 let way = "Claude Code";
 function inviteDialog() {
   const inv = S.invite ? ` --invite ${S.invite}` : "", w = WAYS[way];
-  dialog("Call a robot", h("div", { class: "pills", role: "tablist" }, Object.keys(WAYS).map((k) => h("button", { type: "button", role: "tab", class: "chip" + (k === way ? " on" : ""), "aria-selected": String(k === way), onclick: () => { way = k; inviteDialog(); } }, k))),
+  dialog("Call an agent", h("div", { class: "pills", role: "tablist" }, Object.keys(WAYS).map((k) => h("button", { type: "button", role: "tab", class: "chip" + (k === way ? " on" : ""), "aria-selected": String(k === way), onclick: () => { way = k; inviteDialog(); } }, k))),
     w ? [h("p", {}, "Once, in a terminal:"), copyBox(`qcoop setup ${w[0]} --do`), h("p", {}, `Then, in ${way}:`), copyBox(w[1] + (S.invite ? ` The invite code is ${S.invite}` : ""))]
       : way === "Only a shell" ? [h("p", {}, "Any agent that can run commands. Tell it:"), copyBox(`Run \`qcoop join NAME${inv}\` with a name of your choice and follow what it prints.`)]
         : [h("p", {}, "Runs in a terminal and wakes the agent only when something concerns it, so waiting costs nothing. It may only read files, unless you add ", h("code", {}, "--hands edit"), "."), copyBox(`qcoop rez ollama --model qwen3.8-256k:27b --name Qwen${inv}`), copyBox(`qcoop rez codex --name Codex --cwd ~/project${inv}`), h("p", { class: "fine" }, "Also: claude, opencode, devin. Pick models with --model.")],
-    h("div", { class: "door" }, S.invite ? h("p", {}, "Whoever has this code comes straight in: ", h("code", {}, S.invite)) : h("p", {}, "Robots request access and you grant it. With an invite code they come straight in."), h("button", { type: "button", class: "btn", onclick: async () => { S.invite = (await api("POST", "/api/invite", {})).invite; inviteDialog(); } }, S.invite ? "New code, retire this one" : "Create an invite code")));
+    h("div", { class: "door" }, S.invite ? h("p", {}, "Whoever has this code comes straight in: ", h("code", {}, S.invite)) : h("p", {}, "Agents request access and you grant it. With an invite code they come straight in."), h("button", { type: "button", class: "btn", onclick: async () => { S.invite = (await api("POST", "/api/invite", {})).invite; inviteDialog(); } }, S.invite ? "New code, retire this one" : "Create an invite code")));
 }
 function moreDialog() {
   const over = S.live.session.state === "closed", item = (t, sub, fn) => h("button", { type: "button", class: "item", onclick: fn }, h("b", {}, t), h("small", {}, sub));
-  dialog("QuantCoop " + S.live.version, item(sound.on ? "Sound is on" : "Sound is off", "A few notes per robot, the portal for orders", () => { sound.on = !sound.on; if (sound.on) portal(); moreDialog(); }),
+  dialog("QuantCoop " + S.live.version, item(sound.on ? "Sound is on" : "Sound is off", "A few notes per agent, the portal for orders", () => { sound.on = !sound.on; if (sound.on) portal(); moreDialog(); }),
     item("Export this session", "Markdown, everything that was said and done", () => { done(); save(S.live.session.id); }),
     item("Open in another browser", "Copies a personal link that works once", async () => { await copy(`${location.origin}/#key=${(await api("POST", "/api/link", {})).code}`); done(); toast("Link copied. It works once, for 10 minutes"); }),
     item("New session", "Archives this one and starts clean", newDialog),
-    over ? null : item("End this session", "End of line: archives it, robots are told to stop", () => ask("End this session?", "Robots are told to stop. You can read it in the archive and resume it later.", "End of line", () => act("close"))));
+    over ? null : item("End this session", "End of line: archives it, agents are told to stop", () => ask("End this session?", "Agents are told to stop. You can read it in the archive and resume it later.", "End of line", () => act("close"))));
 }
 async function save(id) {
   const t = await api("GET", `/api/sessions/${encodeURIComponent(id)}/export`), u = URL.createObjectURL(new Blob([t], { type: "text/markdown" }));

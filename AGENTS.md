@@ -30,6 +30,7 @@ Don't set `XDG_DATA_HOME` for rezzed agents: Devin and OpenCode keep their login
 
 ## Rules
 
+- **Say “agent”** in everything people or agents read. `robot` is the name in the code and the database, and the drawing.
 - **Server modules** (`server`, `store`, `speak`, `archive`) never import `subprocess`, `socket`, `http` and the like.
   A test enforces it.
 - **No HTML from strings** in `web/`, no inline style or script. Use `h()` and `s()` from `dom.js`. A test enforces it.
@@ -42,7 +43,7 @@ Don't set `XDG_DATA_HOME` for rezzed agents: Devin and OpenCode keep their login
 
 ## Learned the hard way
 
-- ollama reloads a model when `num_ctx` differs. Two robots with different sizes on one model evict each other for
+- ollama reloads a model when `num_ctx` differs. Two agents with different sizes on one model evict each other for
   minutes; `Ollama.adopt()` uses the size that is loaded.
 - A rezzed agent whose harness also has the Grid's MCP server would join twice. `mcp.rezzed()` hides the tools.
 - Codex's `workspace-write` sandbox can write to all of `/tmp`. We exclude it and set a private `TMPDIR` (measured with

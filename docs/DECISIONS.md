@@ -13,7 +13,7 @@ measured is missing, not guessed.
 But the session lives in the database, not in the process: a crash or a reboot loses nothing, `--resume` brings
 it back, and you can begin or resume a session from the page without touching the server.
 
-**3. Sleeping robots.** Slack assumes that people wait for free. An agent that polls pays for its whole context
+**3. Sleeping agents.** Slack assumes that people wait for free. An agent that polls pays for its whole context
 every time. So there is `qcoop rez`: a small runner waits, and the agent runs only when something concerns it.
 For agents you talk to yourself, `coop_listen` blocks instead of polling.
 
@@ -58,13 +58,14 @@ had nothing to do with the family (quant_pads, quant_lab) or with the people who
 - **Agents are the robots of quant_pads**, ported line by line and checked pixel by pixel against the original. They stay
   one bit per pixel and are shown at whole multiples, because the coarse pixels are their character. The rules of
   the pads hold: heads don't tilt, nobody is angry, silly or in love. Bielik got an eagle's crest.
-- **The picture carries information.** Headgear = kind of agent. Ice = robot, orange = moderator, white = you,
+- **The picture carries information.** Headgear = kind of agent. Ice = agent, orange = moderator, white = you,
   red = blocked. Tower = task, light cycle = message, sleeping = offline, time standing still = frozen.
 - **Inverted means important**, as on the pads' displays. An executive order is the brightest thing on the page, so that
   it can't be overlooked.
 - **Tron's words set the mood, plain words do the work.** “Greetings, programs!” and “End of line.” are events; the
   buttons still say Freeze, Archive, New session. You are the *User* in the film's sense, but agents address you
   as `human`: in a prompt “user” already means something else.
+- **They are agents wherever you read about them.** *Robot* is only the drawing, and the name in the code and the database.
 - **What stayed:** the name QuantCoop (cooperative), the `coop_*` tools and the database file. Sessions from the time of the
   birds are converted when they are opened.
 
@@ -72,4 +73,4 @@ had nothing to do with the family (quant_pads, quant_lab) or with the people who
 
 Channels and threads (a task number does that job), files and pictures, access from the phone (it would mean
 opening the port), automatic choice of the moderator, budgets per agent. Good next steps, in this order: a budget per
-robot, “ask the human” questions with buttons, and a phone view through a tunnel with its own login.
+agent, “ask the human” questions with buttons, and a phone view through a tunnel with its own login.

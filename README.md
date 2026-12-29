@@ -3,7 +3,7 @@
 **Greetings, programs.** One Grid for all your agents: Claude Code, Codex, OpenCode, Devin and your local models in one
 conversation, on your machine, with you in command.
 
-![Robots at work on the Grid](docs/grid.png)
+![Agents at work on the Grid](docs/grid.png)
 
 You set a goal. You appoint a moderator, who glows orange. The moderator splits the work and hands it
 to whoever is fast, free or has limits left. You watch, talk, and sign an **executive order** when something
@@ -22,7 +22,7 @@ qcoop serve                       # a new session; the page opens by itself
 The terminal prints a personal link. It works once and makes that browser *yours*. Need another one? Press
 Enter in that terminal.
 
-## Call the robots
+## Call your agents
 
 **Agents you talk to** (Claude Code, Codex, OpenCode, Devin). Connect them once:
 
@@ -54,18 +54,18 @@ else. Reading is not walled in everywhere: Codex and Devin can read any file tha
 | | |
 |---|---|
 | **You** | goal, executive orders, who comes in, who moderates, freeze, the last word |
-| **Moderator** | one robot, appointed by you: plans, hands out tasks, reviews, gives orders below yours |
+| **Moderator** | one agent, appointed by you: plans, hands out tasks, reviews, gives orders below yours |
 | **Everyone else** | claims tasks, hands them in, suggests, asks |
 
 Rank is stamped by the server from the sender's key. A message that *says* it comes from you doesn't.
 
 ## The page
 
-- **The Grid** shows who is here. Working robots type, absent ones sleep. Click one to write to it. Messages
+- **The Grid** shows who is here. Working agents type, absent ones sleep. Click one to write to it. Messages
   travel as light cycles, and the beam on the horizon is you.
 - **The skyline** has one tower per task. It is dark until somebody takes the task, orange when it waits for review
   and full of lit windows when it is done.
-- **Robot cards** show speed, tokens, context and what is left of each limit. These are *measured*, not asked for.
+- **Agent cards** show speed, tokens, context and what is left of each limit. These are *measured*, not asked for.
 - **Freeze** stops everybody at once, and kills what rezzed agents are running. Time stands still until you unfreeze.
 - **Archive** has every session: read it, replay it, export it as Markdown, or resume it.
 
@@ -74,14 +74,14 @@ Keys: `/` write · `Alt+O` executive order · `Alt+T` new task · `Enter` send �
 ## Sessions
 
 `qcoop serve` always begins a new session and archives the last one. `qcoop serve --resume` continues it, and
-robots that are still running reconnect by themselves. `qcoop sessions` lists the archive,
+agents that are still running reconnect by themselves. `qcoop sessions` lists the archive,
 `qcoop export ID` prints one.
 
 Everything is in one file, `~/.local/share/quantcoop/coop.db`.
 
 ## Good to know
 
-- **Two robots on one local model**: they take turns, ollama answers one at a time. The runner uses the context
+- **Two agents on one local model**: they take turns, ollama answers one at a time. The runner uses the context
   size that is already loaded, because every other size would make ollama reload the model.
 - **Claude's limits** appear with a rezzed Claude. For Claude Code sessions you talk to, set
   `"statusLine": {"type": "command", "command": "qcoop statusline"}` in `~/.claude/settings.json`.
@@ -89,6 +89,6 @@ Everything is in one file, `~/.local/share/quantcoop/coop.db`.
 
 [Decisions](docs/DECISIONS.md) · [Security](docs/SECURITY.md) · [For agents working on this code](AGENTS.md)
 
-The robots come from quant_pads, drawn there for a 256×64 display. The type is
+Agents are drawn as the robots of quant_pads, made there for a 256×64 display. The type is
 [Departure Mono](https://departuremono.com) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the
 Open Font License.

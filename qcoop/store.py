@@ -549,7 +549,7 @@ class Coop:
             if to:
                 d = self._dest(who, to)
                 if len(d) != 1 or d[0] == "human":
-                    raise Nope(422, "a task has one owner, and it is a robot")
+                    raise Nope(422, "a task has one owner, and it is an agent")
                 owner = d[0]
                 if not boss and owner != who.name:
                     raise Nope(403, "only the moderator or the human hands out work; propose it without an owner")
@@ -605,7 +605,7 @@ class Coop:
                 if to:
                     d = self._dest(who, to)
                     if len(d) != 1 or d[0] == "human":
-                        raise Nope(422, "assign it to one robot")
+                        raise Nope(422, "assign it to one agent")
                     owner = d[0]
                 elif do == "assign":
                     owner = None

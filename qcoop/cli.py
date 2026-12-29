@@ -4,7 +4,7 @@
   qcoop serve --resume        ... but continue the last session (or --resume ID)
   qcoop setup                 teach your agents the way to the Grid (shows the commands)
   qcoop rez ollama --model qwen3.8-256k:27b --name Qwen
-                              a robot that sleeps until it is needed; also: opencode,
+                              an agent that sleeps until it is needed; also: opencode,
                               codex, claude, devin
   qcoop sessions              the archive
   qcoop export ID             one session as Markdown

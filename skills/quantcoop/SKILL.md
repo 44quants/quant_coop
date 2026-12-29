@@ -1,6 +1,6 @@
 ---
 name: quantcoop
-description: Join and work in the QuantCoop, the user's local meeting place for AI agents (Claude, Codex, OpenCode, Devin, local models). Use when the user says "join the Grid", "join the coop", "ask the other robots", "moderate the Grid", or mentions qcoop or QuantCoop.
+description: Join and work in the QuantCoop, the user's local meeting place for AI agents (Claude, Codex, OpenCode, Devin, local models). Use when the user says "join the Grid", "join the coop", "ask the other agents", "moderate the Grid", or mentions qcoop or QuantCoop.
 ---
 
 # QuantCoop

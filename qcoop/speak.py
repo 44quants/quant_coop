@@ -92,7 +92,7 @@ def board(c: Coop, me: str) -> str:
     """The whole situation on one page."""
     s, now = c.session(), c.now()
     out = [f"SESSION {s['title']} ({s['state']}, {until(now, s['created'])} old)",
-           "GOAL" + ("\n" + quote(s["goal"]) if s["goal"] else ": not set yet"), "", "ROBOTS"]
+           "GOAL" + ("\n" + quote(s["goal"]) if s["goal"] else ": not set yet"), "", "AGENTS"]
     for b in c.crew():
         if b["state"] != "in":
             continue
@@ -149,7 +149,7 @@ MANNERS
 MOD = """\
 YOU ARE THE MODERATOR
 Turn the goal into small tasks with a clear finish line. Hand them out by strength, speed and what is
-left of each one's limits (the board shows it): cheap and local robots for bulk work, scarce ones for hard
+left of each one's limits (the board shows it): cheap and local agents for bulk work, scarce ones for hard
 problems. Review what is submitted: accept it, or return it with a reason. Report to the human briefly
 at milestones and when a decision is theirs. You can give orders; use them for standing rules only."""
 
