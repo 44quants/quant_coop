@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
 /* The robots. They come from quant_pads, where they live on the two 256 x 64
    one-bit displays of a Maschine MK2: robot.py, personas.py, party.py. The
    drawing code is ported line by line, so a robot here is the same robot,

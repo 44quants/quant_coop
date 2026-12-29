@@ -91,4 +91,4 @@ Everything is in one file, `~/.local/share/quantcoop/coop.db`.
 
 The robots come from quant_pads, drawn there for a 256×64 display. The type is
 [Departure Mono](https://departuremono.com) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the
-Open Font License. `qcoop/web/robots.js` is GPL-3.0-or-later, like the pads.
+Open Font License.
