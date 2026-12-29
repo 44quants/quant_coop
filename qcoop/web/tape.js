@@ -8,6 +8,7 @@ import { TINT } from "./robots.js";
 import { showTip, hideTip } from "./tip.js";
 
 const { min, max, round, abs } = Math;
+const BACK = "#07121a";                              // --panel
 const QUIET = 15 * 60, PAD = 10, STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 240, 720, 1440, 10080].map((m) => m * 60);
 const MARKS = ["say", "order", "goal", "task", "freeze", "thaw"];
 const hue = (rank) => rank === 3 ? TINT.user : rank === 2 ? TINT.boss : TINT.robot;
@@ -15,7 +16,7 @@ const clock = (ts) => new Date(ts * 1000).toLocaleTimeString("en-GB", { hour: "2
 const day = (ts) => new Date(ts * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 export function tape({ pick, scrub }) {
-  const canvas = h("canvas", { tabindex: "0", role: "slider", "aria-label": "Timeline of the session", "aria-valuemin": "0" }), names = h("div", { class: "names", "aria-hidden": "true" }), el = h("section", { id: "tape", "aria-label": "Timeline" }, names, canvas), g = canvas.getContext("2d");
+  const canvas = h("canvas", { tabindex: "0", role: "slider", "aria-label": "Timeline of the session", "aria-valuemin": "0" }), names = h("div", { class: "names", "aria-hidden": "true" }), el = h("section", { id: "tape", class: "panel", "aria-label": "Timeline" }, h("h2", { class: "label" }, "Timeline"), names, canvas), g = canvas.getContext("2d");
   let ev = [], lanes = [], at = [], cuts = [], cut = null, seen = null, hot = -1, W = 0, H = 0, row = 12, focus = -1, drag = false;
 
   /* seconds → pixels, with every silence longer than QUIET drawn as QUIET */
@@ -28,8 +29,9 @@ export function tape({ pick, scrub }) {
   const mid = (n) => { const i = lanes.findIndex((l) => l.name === n); return i < 0 ? null : round(4 + row * (i + .5)); };
 
   function size() {
+    row = lanes.length > 7 ? max(4, Math.floor(84 / lanes.length)) : innerHeight > 860 ? 16 : 13;
     const w = canvas.clientWidth, n = lanes.length * row + 20, d = devicePixelRatio || 1; if (!w) return false;
-    canvas.style.setProperty("--h", n + "px");
+    canvas.style.setProperty("--h", n + "px"); names.style.setProperty("--row", (lanes.length > 7 ? 12 : row) + "px");
     if (canvas.width !== round(w * d) || canvas.height !== round(n * d)) { canvas.width = round(w * d); canvas.height = round(n * d); }
     W = w; H = n; g.setTransform(d, 0, 0, d, 0, 0); return true;
   }
@@ -40,7 +42,7 @@ export function tape({ pick, scrub }) {
     if (seen && cut === null) { const a = where(seen[0]) - 5, b = where(seen[1]) + 5; rect(a, 1, round(b - a), foot + 1, "#4fd3ea", .11); for (const x of [a, b - 1]) rect(x, 1, 1, foot + 1, "#4fd3ea", .8); for (const [x, y] of [[a, 1], [b - 4, 1], [a, foot + 1], [b - 4, foot + 1]]) rect(x, y, 4, 1, "#a9f0ff"); }
     for (const l of lanes) { rect(PAD, mid(l.name), W - 2 * PAD, 1, "#0f2a35"); const x = where(l.from); rect(x, mid(l.name), at.at(-1) - x, 1, "#24596a"); }
     let cold = null; ev.forEach((e, i) => { if (e.kind === "freeze") cold = at[i]; if (cold !== null && (e.kind === "thaw" || i === ev.length - 1)) { rect(cold, 2, max(2, at[i] - cold), foot - 2, "#a9f0ff", .13); cold = null; } });
-    for (const i of cuts) { const a = at[i - 1] + 5, b = at[i] - 5; if (b - a > 12) { rect(a, 2, round(b - a), foot - 2, "#04080c"); for (const l of lanes) for (let x = a; x < b; x += 6) rect(x, mid(l.name), 2, 1, "#24596a"); } }
+    for (const i of cuts) { const a = at[i - 1] + 5, b = at[i] - 5; if (b - a > 12) { rect(a, 2, round(b - a), foot - 2, BACK); for (const l of lanes) for (let x = a; x < b; x += 6) rect(x, mid(l.name), 2, 1, "#24596a"); } }
     /* hours */
     const span = ev.at(-1).ts - ev[0].ts, step = STEPS.find((s) => span / s <= W / 110) || STEPS.at(-1); let free = -99, last = "";
     g.font = "11px Departure, monospace"; g.textBaseline = "top";
@@ -60,7 +62,7 @@ export function tape({ pick, scrub }) {
       else if (e.kind === "order" || e.kind === "goal") { rect(x - 3, y - 3, 7, 7, c); rect(x - 1, y - 1, 3, 3, "#04080c"); }
       else if (e.kind === "task") { const v = d.state === "done" ? TINT.ok : d.do === "block" ? TINT.bad : d.do === "submit" ? TINT.boss : "#4fd3ea", yy = mid(d.owner) ?? y; rect(x - 3, yy - 3, 7, 7, "#04080c"); rect(x - 2, yy - 2, 5, 5, v); if (d.state !== "done" && d.do !== "block") rect(x - 1, yy - 1, 3, 3, "#04080c"); }
     });
-    if (cut !== null) { const x = cut > 0 ? at[min(cut, at.length) - 1] : at[0]; rect(x + 1, 0, W - x, foot + 2, "#04080c", .78); rect(x, 0, 1, foot + 5, "#ffffff"); rect(x - 3, 0, 7, 3, "#ffffff"); }
+    if (cut !== null) { const x = cut > 0 ? at[min(cut, at.length) - 1] : at[0]; rect(x + 1, 0, W - x, foot + 2, BACK, .8); rect(x, 0, 1, foot + 5, "#ffffff"); rect(x - 3, 0, 7, 3, "#ffffff"); }
     if (hot >= 0 && at[hot] !== undefined) rect(at[hot], 0, 1, foot + 4, "#ffffff");
   }
 
@@ -115,8 +117,7 @@ export function tape({ pick, scrub }) {
       const from = new Map([["human", ev[0]?.ts || 0]]); for (const e of ev) if (e.kind === "join" && !from.has(e.who)) from.set(e.who, e.ts);
       const rank = new Map(crew.map((b) => [b.name, b.rank]));
       lanes = [...from].map(([name, t]) => ({ name, from: t, rank: name === "human" ? 3 : rank.get(name) || 1 })).sort((a, b) => b.rank - a.rank || a.from - b.from);
-      row = lanes.length > 7 ? max(4, Math.floor(84 / lanes.length)) : 12;
-      put(names, row === 12 ? lanes.map((l) => h("span", { class: l.rank === 3 ? "user" : l.rank === 2 ? "boss" : "" }, l.name === "human" ? "You" : l.name)) : h("span", {}, lanes.length - 1 + " agents"));
+      put(names, lanes.length <= 7 ? lanes.map((l) => h("span", { class: l.rank === 3 ? "user" : l.rank === 2 ? "boss" : "" }, l.name === "human" ? "You" : l.name)) : h("span", {}, lanes.length - 1 + " agents"));
       canvas.setAttribute("aria-valuemax", ev.length); canvas.setAttribute("aria-valuenow", cut ?? ev.length);
       el.hidden = cut === null && ev.filter((e) => e.kind === "say" || e.kind === "order").length < 2;
       draw();

@@ -228,7 +228,8 @@ function cards(crew, v, ro) {
   const row = [...crew].sort((a, b) => b.rank - a.rank);
   /* what they did is counted, and only when we have every event */
   const count = (n) => v.events.length < ALL ? v.events.filter((e) => e.kind === "say" && e.who === n).length : 0, did = (n) => v.tasks.filter((t) => t.state === "done" && t.owner === n).length;
-  put($("#crew"), h("h2", {}, "Agents", h("span", {}, ro ? crew.length || "" : crew.filter((b) => !b.away).length + " online")), row.map((b) => {
+  put($("#online"), ro ? crew.length || "" : crew.filter((b) => !b.away).length + " online");
+  put($("#crew"), row.map((b) => {
     const x = S.cut !== null ? {} : b.vitals || {}, lim = ro ? [] : x.limits || [], st = STATE(b), said = count(b.name), jobs = did(b.name), away = ro && b.away;
     return h("article", { class: ["card", st, b.rank === MOD ? "boss" : ""].join(" ") },
       h("button", { type: "button", class: "face", onclick: () => pick(b.name), disabled: ro, "aria-label": "Write to " + b.name, title: ro ? null : "Write to " + b.name }, head(away ? { ...b, away: false } : b, away ? "" : { offline: "away", stuck: "blocked", working: "" }[st] ?? "")),

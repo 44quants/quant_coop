@@ -21,14 +21,15 @@
 <div id="notice" role="status" hidden></div>
 <nav id="tabs" aria-label="Sections"></nav>
 <main id="main">
-  <aside id="crew" aria-label="Agents in detail"></aside>
-  <section id="talk" aria-label="Conversation">
+  <aside class="panel" data-panel="crew" aria-label="Agents in detail"><h2 class="label">Agents<span id="online"></span></h2><div id="crew"></div></aside>
+  <section id="talk" class="panel" data-panel="talk" aria-label="Conversation">
+    <h2 class="label">Conversation</h2>
     <div id="log" tabindex="0" role="log"></div>
     <div class="hook"><button id="latest" type="button" hidden></button></div>
     <div id="needs"></div>
     <form id="composer" autocomplete="off"></form>
   </section>
-  <aside id="work" aria-label="Orders and tasks"></aside>
+  <aside class="panel" data-panel="work" aria-label="Orders and tasks"><h2 class="label">Work</h2><div id="work"></div></aside>
 </main>
 <div id="page" hidden></div>
 <dialog id="dlg"></dialog>
