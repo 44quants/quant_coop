@@ -199,7 +199,7 @@ function cards(flock, v, ro) {
         x.tokens_out ? h("span", { title: `${num(x.tokens_in || 0)} tokens read, ${num(x.tokens_out)} written` }, h("b", {}, num(x.tokens_out)), " written") : null,
         x.cost ? h("span", { title: "At API list prices; a subscription does not bill this" }, h("b", {}, "$" + x.cost.toFixed(2))) : null, x.free ? h("span", { class: "free" }, "no limit") : null) : null,
       lim.map((l) => gauge(l.label, 100 - l.used, `${Math.round(100 - l.used)}% of the ${l.label} limit is left` + (l.resets ? `, resets in ${until(l.resets)}` : ""))),
-      x.ctx_max && x.ctx_used ? gauge("memory", 100 - 100 * x.ctx_used / x.ctx_max, `${num(x.ctx_used)} of ${num(x.ctx_max)} tokens of context in use`, "ctx") : null,
+      x.ctx_max && x.ctx_used ? gauge("context", 100 - 100 * x.ctx_used / x.ctx_max, `${num(x.ctx_used)} of ${num(x.ctx_max)} tokens of context in use`, "ctx") : null,
       x.source === "reported" ? h("p", { class: "fine" }, "self-reported") : null);
   }), !flock.length && !ro ? h("div", { class: "blank" }, h("p", {}, "Agents show up here with their speed and what is left of their limits."), h("button", { type: "button", class: "btn", onclick: inviteDialog }, "Invite an agent")) : null);
 }
@@ -213,12 +213,21 @@ function log(v, force) {
   if (force || logs.sid !== sid || lastSeq < logs.seq) { put(box); Object.assign(logs, { sid, seq: 0, last: null }); }
   const names = new Set([...v.flock.map((b) => b.name.toLowerCase()), "human", "all", "everyone", "moderator"]);
   let added = 0;
-  for (const e of v.events) { if (e.seq <= logs.seq) continue; logs.seq = e.seq; const el = entry(e, names, logs.last); if (el) { box.append(el); added++; logs.last = e; } }
+  for (const e of v.events) { if (e.seq <= logs.seq) continue; logs.seq = e.seq; if (gather(e)) continue; const el = entry(e, names, logs.last); if (el) { box.append(el); added++; logs.last = e; } }
   if (!v.events.some((e) => ["say", "order", "task"].includes(e.kind))) { if (!$(".hello", box)) box.append(hello()); } else $(".hello", box)?.remove();
   /* an order that was revoked since */
   const gone = new Set(v.orders.filter((o) => o.revoked).map((o) => o.no));
   for (const el of box.querySelectorAll(".order")) el.classList.toggle("revoked", gone.has(+el.dataset.no));
   if (added && (near || force || v.events.at(-1)?.who === "human")) box.scrollTop = box.scrollHeight;
+}
+/* five arrivals are one line, not five */
+const MANY = { join: (d) => d.back ? " are back" : " land on the perch", leave: () => " fly away", kick: (d) => d.was === "knocking" ? " were turned away" : " were sent away" };
+function gather(e) {
+  const p = logs.last, who = e.data.bird || e.who;
+  if (!MANY[e.kind] || p?.kind !== e.kind || MANY[e.kind](p.data) !== MANY[e.kind](e.data) || e.ts - p.ts > 600) { logs.row = [who]; return false; }
+  const el = $("#log").lastElementChild; logs.row.push(who); logs.last = e;
+  const n = logs.row; put(el, h("span", {}, n.slice(0, -1).flatMap((x, i) => [i ? ", " : "", h("b", {}, x)]), " and ", h("b", {}, n.at(-1)), MANY[e.kind](e.data)), stamp(e.ts));
+  return true;
 }
 function hello() {
   return h("div", { class: "hello" }, h("h2", {}, "A quiet yard."), h("ol", {}, h("li", {}, h("b", {}, "Set the goal"), " in the title above."), h("li", {}, h("b", {}, "Invite your agents."), " They knock, you let them in."), h("li", {}, h("b", {}, "Appoint a moderator"), " (⋯ on its card). It wears the red comb, plans the work and hands it out."), h("li", {}, h("b", {}, "Sign executive orders"), " when something must hold for everyone. They outrank the moderator.")));

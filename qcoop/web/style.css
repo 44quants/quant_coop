@@ -218,5 +218,6 @@ dialog :is(input, textarea, select), .lock input { width: 100%; background: var(
   #who h1 { font-size: 23px; } .goal { -webkit-line-clamp: 1; } #log, #needs, #composer { padding-inline: 14px; } .order { grid-template-columns: 54px minmax(0, 1fr); gap: 12px; } .order .seal { width: 54px; height: 54px; }
   .need { flex-wrap: wrap; } .sess { grid-template-columns: 64px minmax(0, 1fr) 30px; } .heads { display: none; } .scrub { width: 90px; } #top { padding-inline: 14px; gap: 10px; } #controls { gap: 5px; }
 }
+@media (max-width: 640px) { .orb, .halo, .crater { display: none; } }
 @media (max-height: 620px) { :root { --stage: 178px; } .goal { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
