@@ -4,7 +4,7 @@ A language model does not know its speed, its context or how much of the
 subscription is left; ask it and it makes something up. The tools do know:
 
 - Claude Code writes token counts into its transcript; the account's limits come
-  from `qcoop statusline` (optional) or from a hatched Claude.
+  from `qcoop statusline` (optional) or from a rezzed Claude.
 - Codex writes tokens and both limits into its rollout file.
 - OpenCode keeps tokens per session in SQLite.
 
@@ -162,7 +162,7 @@ def codex_file(path: str | None) -> dict | None:
 
 
 def codex_thread(thread: str) -> dict | None:
-    """By thread id, for a hatched Codex whose process has already ended."""
+    """By thread id, for a rezzed Codex whose process has already ended."""
     if not thread or not all(c.isalnum() or c == "-" for c in thread):
         return None
     files = glob.glob(os.path.expanduser(f"~/.codex/sessions/*/*/*/rollout-*{thread}.jsonl"))

@@ -1,6 +1,6 @@
-"""The coop as an MCP server over stdio: `qcoop mcp`.
+"""The Grid as an MCP server over stdio: `qcoop mcp`.
 
-Each harness starts its own copy, so the bird's key lives in that process and
+Each harness starts its own copy, so the robot's key lives in that process and
 nowhere on disk. A quiet thread measures the harness and reports it, so the
 agent spends no tokens on telemetry. Hand-written on the standard library:
 JSON-RPC over two pipes doesn't need a framework, and this starts in 50 ms.
@@ -18,8 +18,8 @@ from .client import Client, CoopError
 
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = (
-    "QuantCoop is a local meeting place where the human's agents (Claude, Codex, OpenCode, Devin, local models) work "
-    "together. When the user asks you to join the coop, call coop_join, then keep calling coop_listen: it blocks until "
+    "QuantCoop, the Grid, is a local meeting place where the human's agents (Claude, Codex, OpenCode, Devin, local models) work "
+    "together. When the user asks you to join the Grid or the coop, call coop_join, then keep calling coop_listen: it blocks until "
     "something concerns you. The human leads, then the moderator the human appointed.")
 HOW = ("HOW TO STAY IN TOUCH\nCall coop_listen whenever you have nothing left to do: it waits quietly and returns when "
        "something concerns you. If it returns with nothing, call it again. Between steps of a long task, call it with "
@@ -38,7 +38,7 @@ def _tool(name: str, desc: str, props: dict | None = None, need: tuple = (), ro:
 
 N = {"type": "integer"}
 TOOLS = [
-    _tool("coop_join", "Enter the coop. Returns the goal, the flock, the rules and the open tasks.", {
+    _tool("coop_join", "Enter the Grid. Returns the goal, the crew, the rules and the open tasks.", {
         "name": _s("How the others will call you, one word: 'Claude', 'Codex-2'"),
         "role": _s("What you are good at, a few words"),
         "model": _s("Your model, if you know it"),
@@ -48,7 +48,7 @@ TOOLS = [
     _tool("coop_say", "Send a message. Prefer one addressee; everyone who gets it pays tokens to read it.", {
         "text": _s("The message, Markdown"), "to": _s("Name(s), 'moderator', 'human' or 'everyone'"),
         "task": {**N, "description": "Number of the task it is about"}}, ("text", "to")),
-    _tool("coop_board", "The whole situation: goal, flock with speeds and limits, orders in force, tasks, reservations.", ro=True),
+    _tool("coop_board", "The whole situation: goal, crew with speeds and limits, orders in force, tasks, reservations.", ro=True),
     _tool("coop_task", "Work with tasks. add (title, brief, to), claim, progress, block (note), submit (note: result and how "
           "you checked it). Moderator only: accept, return (note), assign (to), drop, reopen.", {
               "do": _s("Action", enum=["add", "claim", "progress", "block", "submit", "accept", "return", "assign", "drop", "reopen"]),
@@ -58,10 +58,10 @@ TOOLS = [
     _tool("coop_reserve", "Put a sign on something only one may change at a time: a file, 'gpu', 'port 8080'.", {
         "resource": _s("What"), "minutes": {"type": "number"}, "release": {"type": "boolean", "description": "true = give it back"}},
         ("resource",)),
-    _tool("coop_status", "Tell the flock what you are doing, in a few words. Your speed and limits are measured for you.", {
+    _tool("coop_status", "Tell the crew what you are doing, in a few words. Your speed and limits are measured for you.", {
         "state": _s("", enum=["idle", "working", "blocked"]), "activity": _s("e.g. 'writing the parser tests'")}, ("state",)),
     _tool("coop_ack", "Acknowledge an order after reading it.", {"no": N}, ("no",)),
-    _tool("coop_order", "Moderator only: a standing rule for the flock.", {"text": _s("The order"), "to": _s("Empty = everyone")}, ("text",)),
+    _tool("coop_order", "Moderator only: a standing rule for the crew.", {"text": _s("The order"), "to": _s("Empty = everyone")}, ("text",)),
     _tool("coop_leave", "Leave for good. Your unfinished tasks go back to the pool."),
 ]
 
@@ -84,11 +84,11 @@ def parent_name() -> str:
         return ""
 
 
-def hatched() -> bool:
-    """Did `qcoop hatch` start the agent that started us? Then the runner speaks for it, and these
+def rezzed() -> bool:
+    """Did `qcoop rez` start the agent that started us? Then the runner speaks for it, and these
     tools would let the same agent in twice. Harnesses don't always pass the environment on, so
     the ancestors are asked as well."""
-    if os.environ.get("QCOOP_HATCHED"):
+    if os.environ.get("QCOOP_REZZED"):
         return True
     pid = os.getppid()
     for _ in range(12):
@@ -99,7 +99,7 @@ def hatched() -> bool:
                 up = int(fh.read().rpartition(")")[2].split()[1])
         except (OSError, ValueError, IndexError):
             return False
-        if b"hatch" in args and any(a.rpartition(b"/")[2] == b"qcoop" for a in args):
+        if b"rez" in args and any(a.rpartition(b"/")[2] == b"qcoop" for a in args):
             return True
         if up <= 1:
             return False
@@ -114,7 +114,7 @@ class Server:
         self.coop = Client()
         self.harness, self.cursor, self.name = "mcp", None, ""
         self.gone: set = set()                # cancelled request ids
-        self.idle = hatched()
+        self.idle = rezzed()
         self.wait = float(os.environ.get("QCOOP_WAIT") or 45)
 
     def send(self, msg: dict) -> None:
@@ -202,7 +202,7 @@ class Server:
         # give the human a moment to answer the door
         r = c.listen(min(self.wait, 40))
         return self.enter() if r["state"] == "in" else (
-            f"You knocked as {d['name']}. The human has to let you in on http://127.0.0.1. Call coop_listen to wait.")
+            f"You asked for access as {d['name']}. The human has to grant it on the page. Call coop_listen to wait.")
 
     def enter(self) -> str:
         b = self.coop.brief(HOW)
@@ -261,7 +261,7 @@ class Server:
     def t_leave(self) -> str:
         self.coop.do("leave")
         self.coop.token = ""
-        return "You left the coop."
+        return "You left the Grid."
 
     # -------------------------------------------------------- telemetry
 

@@ -10,8 +10,8 @@ import time
 import pytest
 
 from qcoop import vitals
-from qcoop.hatch import Brain, Codex, Runner, Stopped
 from qcoop.mcp import Server, kind
+from qcoop.rez import Brain, Codex, Runner, Stopped
 from qcoop.slash import parse
 
 
@@ -127,7 +127,7 @@ class FakeCoop:
 
 
 def test_runner_keeps_unanswered_news(monkeypatch):
-    monkeypatch.setattr("qcoop.hatch.time.sleep", lambda _s: None)
+    monkeypatch.setattr("qcoop.rez.time.sleep", lambda _s: None)
     prompts = []
 
     class Brain:
@@ -176,14 +176,14 @@ def test_no_agent_outlives_its_runner(tmp_path, monkeypatch):
     assert not any(alive(f"sleep 61.7{i}") for i in (1, 2, 3))
 
 
-def test_a_hatched_agent_gets_no_second_key(monkeypatch):
-    monkeypatch.setenv("QCOOP_HATCHED", "1")
+def test_a_rezed_agent_gets_no_second_key(monkeypatch):
+    monkeypatch.setenv("QCOOP_REZZED", "1")
     _, r = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert r[1]["result"]["tools"] == [] and "instructions" not in r[0]["result"]
-    monkeypatch.delenv("QCOOP_HATCHED")
-    code = "import subprocess, sys; print(subprocess.run([sys.executable, '-c', 'from qcoop.mcp import hatched; print(hatched())'], capture_output=True, text=True).stdout)"
+    monkeypatch.delenv("QCOOP_REZZED")
+    code = "import subprocess, sys; print(subprocess.run([sys.executable, '-c', 'from qcoop.mcp import rezzed; print(rezzed())'], capture_output=True, text=True).stdout)"
     ask = lambda *names: subprocess.run([sys.executable, "-c", code, *names], check=False, capture_output=True, text=True).stdout.strip()
-    assert ask("/x/bin/qcoop", "hatch", "devin") == "True"
+    assert ask("/x/bin/qcoop", "rez", "devin") == "True"
     assert ask("/x/bin/qcoop", "serve") == "False"
 
 

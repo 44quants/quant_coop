@@ -28,7 +28,7 @@ def coop(tmp_path, clock):
 
 
 class Web:
-    """The app with a logged-in human and as many birds as a test needs."""
+    """The app with a logged-in human and as many robots as a test needs."""
 
     def __init__(self, coop):
         self.coop = coop
@@ -46,7 +46,7 @@ class Web:
     def do(self, key, verb, **args):
         return self.post(f"/api/do/{verb}", key, args)
 
-    def bird(self, name, invite=True):
+    def robot(self, name, invite=True):
         r = self.c.post("/api/knock", json={"name": name, "harness": "test", "invite": self.invite if invite else ""})
         assert r.status_code == 200, r.text
         return r.json()["token"]

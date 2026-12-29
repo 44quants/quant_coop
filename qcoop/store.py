@@ -1,7 +1,7 @@
-"""The coop itself: sessions, birds, messages, orders, tasks, reservations.
+"""The Grid itself: sessions, robots, messages, orders, tasks, reservations.
 
 Everything that happens is one row in `events`, append-only, so the archive is
-not a copy of the conversation: it is the conversation. `birds`, `tasks` and
+not a copy of the conversation: it is the conversation. `robots`, `tasks` and
 `leases` hold only the current state.
 
 Two rules carry the whole design:
@@ -30,13 +30,13 @@ from pathlib import Path
 
 HUMAN, MODERATOR, WORKER, SYSTEM = 3, 2, 1, 0
 RANKS = {HUMAN: "human", MODERATOR: "moderator", WORKER: "worker", SYSTEM: "coop"}
-AWAY_AFTER = 90              # seconds of silence before a bird counts as away
+AWAY_AFTER = 90              # seconds of silence before a robot counts as away
 NAME_FREE = 30               # ... and before somebody else may use its name (a living one is heard every 20 s)
 BODY_MAX = 16_000
-FLOCK_MAX = 40
-RATE = (30, 60.0)            # a bird may act 30 times a minute
-CHATTER = 60                 # messages between birds before the brake goes on
-RESERVED = {"human", "all", "everyone", "moderator", "system", "coop", "farmer", "executive",
+CREW_MAX = 40
+RATE = (30, 60.0)            # a robot may act 30 times a minute
+CHATTER = 60                 # messages between robots before the brake goes on
+RESERVED = {"human", "all", "everyone", "moderator", "system", "coop", "grid", "user", "users", "executive",
             "operator", "admin", "root", "you", "me", "nobody", "worker", "peer"}
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9._-]{0,23}\Z")
 MENTION = re.compile(r"(?<![\w@/.])@([A-Za-z][A-Za-z0-9._-]{0,23})")
@@ -47,14 +47,14 @@ CREATE TABLE IF NOT EXISTS sessions (
   state TEXT NOT NULL,                      -- open | frozen | closed
   created REAL NOT NULL, closed REAL, touched REAL NOT NULL,
   invite TEXT, orders INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS birds (
+CREATE TABLE IF NOT EXISTS robots (
   id INTEGER PRIMARY KEY AUTOINCREMENT, session TEXT NOT NULL REFERENCES sessions(id),
   name TEXT NOT NULL COLLATE NOCASE, harness TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL DEFAULT '', rank INTEGER NOT NULL, state TEXT NOT NULL,   -- knocking | in | out
   muted INTEGER NOT NULL DEFAULT 0, token TEXT NOT NULL, joined REAL NOT NULL, seen REAL NOT NULL,
   cursor INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'idle', activity TEXT NOT NULL DEFAULT '',
   vitals TEXT NOT NULL DEFAULT '{}', UNIQUE(session, name));
-CREATE INDEX IF NOT EXISTS birds_token ON birds(token);
+CREATE INDEX IF NOT EXISTS robots_token ON robots(token);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, session TEXT NOT NULL REFERENCES sessions(id),
   ts REAL NOT NULL, kind TEXT NOT NULL, who TEXT NOT NULL, rank INTEGER NOT NULL,
@@ -69,15 +69,15 @@ CREATE TABLE IF NOT EXISTS leases (
   session TEXT NOT NULL, resource TEXT NOT NULL, holder TEXT NOT NULL, until REAL NOT NULL,
   PRIMARY KEY(session, resource));
 CREATE TABLE IF NOT EXISTS acks (
-  session TEXT NOT NULL, seq INTEGER NOT NULL, bird TEXT NOT NULL, ts REAL NOT NULL,
-  PRIMARY KEY(session, seq, bird));
+  session TEXT NOT NULL, seq INTEGER NOT NULL, robot TEXT NOT NULL, ts REAL NOT NULL,
+  PRIMARY KEY(session, seq, robot));
 """
 
 # task states: idea (a worker's proposal) -> open -> doing <-> blocked -> review -> done | dropped
 LIVE = ("idea", "open", "doing", "blocked", "review")
 
-ADJ = ["amber", "brave", "brisk", "calm", "clever", "cosy", "daring", "early", "fluffy", "gentle", "golden", "happy", "honest", "jolly", "keen", "lucky", "mellow", "merry", "misty", "noble", "plucky", "proud", "quick", "quiet", "rosy", "rusty", "silver", "snug", "sunny", "swift", "tidy", "velvet", "warm", "wild", "wise"]
-NOUN = ["acorn", "barn", "beak", "brook", "clover", "comet", "dawn", "ember", "feather", "fern", "gale", "harvest", "hollow", "lantern", "maple", "meadow", "mill", "moon", "nest", "orchard", "perch", "pine", "plume", "pond", "rafter", "ridge", "roost", "rye", "shed", "silo", "sparrow", "thistle", "twig", "willow", "wren", "yard"]
+ADJ = ["azure", "binary", "bright", "chrome", "cobalt", "cyan", "deep", "digital", "electric", "endless", "fast", "final", "glass", "hidden", "infinite", "liquid", "lucid", "lunar", "midnight", "neon", "neural", "parallel", "phantom", "prime", "quantum", "quiet", "silent", "silver", "solar", "static", "stellar", "swift", "ultra", "violet", "zero"]
+NOUN = ["arena", "array", "beacon", "bridge", "bus", "byte", "cache", "circuit", "city", "cycle", "disc", "frontier", "gate", "horizon", "kernel", "lattice", "loop", "matrix", "node", "orbit", "outlands", "portal", "pulse", "relay", "runner", "sector", "shell", "signal", "socket", "spire", "stack", "syntax", "tower", "vector", "vertex", "voltage"]
 
 
 class Nope(Exception):
@@ -92,10 +92,10 @@ class Nope(Exception):
 class Actor:
     name: str
     rank: int
-    id: int = 0            # birds.id, 0 for the human
+    id: int = 0            # robots.id, 0 for the human
 
 
-FARMER = Actor("human", HUMAN)
+USER = Actor("human", HUMAN)
 COOP = Actor("coop", SYSTEM)
 
 
@@ -119,6 +119,17 @@ def clean(text: object, limit: int = BODY_MAX, one_line: bool = False) -> str:
 
 
 class Coop:
+    def _modernise(self) -> None:
+        """Until December 2026 the robots were birds. Keep those archives."""
+        if not self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='birds'").fetchone():
+            return
+        self.db.executescript("""BEGIN;
+            ALTER TABLE birds RENAME TO robots;
+            DROP INDEX IF EXISTS birds_token;
+            ALTER TABLE acks RENAME COLUMN bird TO robot;
+            UPDATE events SET data=replace(data, '"bird":', '"robot":') WHERE kind IN ('rank', 'mute', 'kick', 'leave');
+            COMMIT;""")
+
     def __init__(self, path: Path | str, clock=time.time):
         self.now = clock
         self.db = sqlite3.connect(str(path), isolation_level=None, check_same_thread=False)
@@ -127,6 +138,7 @@ class Coop:
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA trusted_schema=OFF")
+        self._modernise()
         self.db.executescript(SCHEMA)
         self.sid = ""
         self.on_event = lambda ev: None       # the server hangs its wake-up here
@@ -171,7 +183,7 @@ class Coop:
     def open(self, title: str = "", goal: str = "") -> dict:
         """A new session. Whatever was running before is archived."""
         if self.sid and self.session()["state"] != "closed":
-            self.close(FARMER)
+            self.close(USER)
         now = self.now()
         nick = f"{secrets.choice(ADJ)}-{secrets.choice(NOUN)}"
         sid = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{nick}"
@@ -183,7 +195,7 @@ class Coop:
         return self.session()
 
     def resume(self, sid: str = "") -> dict:
-        """Continue an archived session. Birds that still hold their token are back in at once."""
+        """Continue an archived session. Robots that still hold their token are back in at once."""
         if not sid:
             last = self._one("SELECT id FROM sessions ORDER BY touched DESC LIMIT 1")
             if not last:
@@ -191,11 +203,11 @@ class Coop:
             sid = last["id"]
         s = self.session(sid)
         if self.sid and self.sid != sid and self.session()["state"] != "closed":
-            self.close(FARMER)
+            self.close(USER)
         self.db.execute("UPDATE sessions SET state=?, closed=NULL WHERE id=?",
                         ("frozen" if s["state"] == "frozen" else "open", sid))
         # nobody is here until heard from again
-        self.db.execute("UPDATE birds SET seen=min(seen, ?), status='idle', activity='' WHERE session=?",
+        self.db.execute("UPDATE robots SET seen=min(seen, ?), status='idle', activity='' WHERE session=?",
                         (self.now() - AWAY_AFTER - 1, sid))
         self._enter(sid)
         self._emit("resume", COOP)
@@ -221,15 +233,15 @@ class Coop:
             (SELECT count(*) FROM events e WHERE e.session=s.id AND e.kind IN('say','order')) AS messages,
             (SELECT count(*) FROM tasks t WHERE t.session=s.id AND t.state='done') AS done,
             (SELECT count(*) FROM tasks t WHERE t.session=s.id AND t.state!='dropped') AS tasks,
-            (SELECT group_concat(b.name || '/' || b.harness, ',') FROM birds b
-               WHERE b.session=s.id AND b.state!='knocking') AS flock
+            (SELECT group_concat(b.name || '/' || b.harness, ',') FROM robots b
+               WHERE b.session=s.id AND b.state!='knocking') AS crew
             FROM sessions s ORDER BY s.created DESC LIMIT 500""")
 
     def delete(self, who: Actor, sid: str) -> dict:
         self._need(who, HUMAN)
         if self.session(sid)["state"] != "closed":
             raise Nope(409, "only an archived session can be deleted")
-        with_children = ("events", "birds", "tasks", "leases", "acks")
+        with_children = ("events", "robots", "tasks", "leases", "acks")
         self.db.execute("BEGIN IMMEDIATE")
         try:
             for t in with_children:
@@ -248,15 +260,15 @@ class Coop:
             raise Nope(403, f"only the {RANKS[rank]} can do that; you are a {RANKS[who.rank]}")
 
     def _awake(self, who: Actor) -> None:
-        """Birds act only in an open session, within their pace, and not muted."""
+        """Robots act only in an open session, within their pace, and not muted."""
         st = self.session()["state"]
         if st == "closed":
             raise Nope(410, "this session is over and archived")
         if who.rank == HUMAN:
             return
         if st == "frozen":
-            raise Nope(423, "the human froze the coop: stop working and call listen until it thaws")
-        b = self._bird(who.name)
+            raise Nope(423, "the human froze the Grid: stop working and call listen until it thaws")
+        b = self._robot(who.name)
         if b["muted"]:
             raise Nope(403, "the human muted you: finish what you are doing, then just listen")
         q = self._acts.setdefault(who.id, deque())
@@ -267,19 +279,19 @@ class Coop:
             raise Nope(429, f"too fast: {RATE[0]} actions a minute at most. Put more into fewer messages")
         q.append(now)
 
-    # ------------------------------------------------------------ birds
+    # ------------------------------------------------------------ robots
 
-    def _bird(self, name: str) -> dict:
-        b = self._one("SELECT * FROM birds WHERE session=? AND name=?", self.sid, name)
+    def _robot(self, name: str) -> dict:
+        b = self._one("SELECT * FROM robots WHERE session=? AND name=?", self.sid, name)
         if not b:
-            raise Nope(404, f"nobody here is called {clean(name, 30, True)!r}; the flock: {', '.join(self._names()) or 'empty'}")
+            raise Nope(404, f"nobody here is called {clean(name, 30, True)!r}; the crew: {', '.join(self._names()) or 'empty'}")
         return b
 
     def _names(self) -> list[str]:
-        return [r["name"] for r in self._q("SELECT name FROM birds WHERE session=? AND state='in' ORDER BY id", self.sid)]
+        return [r["name"] for r in self._q("SELECT name FROM robots WHERE session=? AND state='in' ORDER BY id", self.sid)]
 
     def moderator(self) -> str | None:
-        r = self._one("SELECT name FROM birds WHERE session=? AND state='in' AND rank=?", self.sid, MODERATOR)
+        r = self._one("SELECT name FROM robots WHERE session=? AND state='in' AND rank=?", self.sid, MODERATOR)
         return r["name"] if r else None
 
     def new_invite(self, who: Actor) -> str:
@@ -301,103 +313,103 @@ class Coop:
         if invite and not good:
             raise Nope(403, "that invite is not valid (any more). Join without one and the human will be asked")
         now = self.now()
-        old = self._one("SELECT * FROM birds WHERE session=? AND name=?", self.sid, name)
+        old = self._one("SELECT * FROM robots WHERE session=? AND name=?", self.sid, name)
         if old and old["state"] != "out" and (old["state"] == "knocking" or now - old["seen"] < NAME_FREE):
             raise Nope(409, f"{name} is already {'at the door' if old['state'] == 'knocking' else 'here'}; pick another name")
-        count = self._one("SELECT count(*) n FROM birds WHERE session=? AND state!='out'", self.sid)["n"]
-        if count >= FLOCK_MAX:
-            raise Nope(429, "the coop is full")
+        count = self._one("SELECT count(*) n FROM robots WHERE session=? AND state!='out'", self.sid)["n"]
+        if count >= CREW_MAX:
+            raise Nope(429, "the Grid is full")
         token = secrets.token_urlsafe(32)
         top = self._top()                     # a new key is a new mind: the briefing tells it the past, not the news
         vals = (clean(harness, 24, True).lower() or "shell", clean(model, 60, True), clean(role, 200, True),
                 WORKER, "in" if good else "knocking", digest(token), now)
         if old:      # same name, new token: whatever rank it had is gone, only the human gives ranks
-            self.db.execute("UPDATE birds SET harness=?,model=?,role=?,rank=?,state=?,token=?,seen=?,cursor=?,muted=0,"
+            self.db.execute("UPDATE robots SET harness=?,model=?,role=?,rank=?,state=?,token=?,seen=?,cursor=?,muted=0,"
                             "status='idle',activity='',vitals='{}' WHERE id=?", (*vals, top, old["id"]))
             bid = old["id"]
         else:
             bid = self.db.execute(
-                "INSERT INTO birds(harness,model,role,rank,state,token,seen,session,name,joined,cursor) "
+                "INSERT INTO robots(harness,model,role,rank,state,token,seen,session,name,joined,cursor) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?)", (*vals, self.sid, name, now, top)).lastrowid
         me = Actor(name, WORKER, bid)
         self._emit("join" if good else "knock", me, harness=vals[0], model=vals[1], role=vals[2], back=bool(old))
         return {"token": token, "name": name, "state": vals[4], "session": self.sid}
 
     def who_is(self, token: str) -> tuple[Actor, dict] | None:
-        b = self._one("SELECT * FROM birds WHERE token=? AND session=?", digest(token), self.sid) if token else None
+        b = self._one("SELECT * FROM robots WHERE token=? AND session=?", digest(token), self.sid) if token else None
         if not b or b["state"] == "out":
             return None
         return Actor(b["name"], b["rank"], b["id"]), b
 
     def touch(self, bid: int) -> None:
-        self.db.execute("UPDATE birds SET seen=? WHERE id=?", (self.now(), bid))
+        self.db.execute("UPDATE robots SET seen=? WHERE id=?", (self.now(), bid))
 
     def admit(self, who: Actor, name: str) -> dict:
         self._need(who, HUMAN)
-        b = self._bird(name)
+        b = self._robot(name)
         if b["state"] != "knocking":
             raise Nope(409, f"{b['name']} is not waiting at the door")
-        self.db.execute("UPDATE birds SET state='in', seen=? WHERE id=?", (self.now(), b["id"]))
+        self.db.execute("UPDATE robots SET state='in', seen=? WHERE id=?", (self.now(), b["id"]))
         self._emit("join", Actor(b["name"], WORKER, b["id"]), harness=b["harness"], model=b["model"],
                    role=b["role"], back=b["cursor"] > 0 and b["joined"] < b["seen"] - 1)
-        return self.bird_view(b["name"])
+        return self.robot_view(b["name"])
 
     def kick(self, who: Actor, name: str) -> dict:
         """Out, with the token dead. Its unfinished tasks go back to the pool."""
         self._need(who, HUMAN)
-        return self._gone(self._bird(name), who, "kick")
+        return self._gone(self._robot(name), who, "kick")
 
     def leave(self, who: Actor) -> dict:
-        return self._gone(self._bird(who.name), who, "leave")
+        return self._gone(self._robot(who.name), who, "leave")
 
     def _gone(self, b: dict, who: Actor, kind: str) -> dict:
-        self.db.execute("UPDATE birds SET state='out', rank=?, token=? WHERE id=?",
+        self.db.execute("UPDATE robots SET state='out', rank=?, token=? WHERE id=?",
                         (WORKER, digest(secrets.token_hex(16)), b["id"]))
         self.db.execute("DELETE FROM leases WHERE session=? AND holder=?", (self.sid, b["name"]))
         self.db.execute("UPDATE tasks SET owner=NULL, state='open', updated=? WHERE session=? AND owner=? "
                         "AND state IN('doing','blocked','open')", (self.now(), self.sid, b["name"]))
-        self._emit(kind, who, bird=b["name"], was=b["state"])
+        self._emit(kind, who, robot=b["name"], was=b["state"])
         return {"gone": b["name"]}
 
     def mute(self, who: Actor, name: str, on: bool = True) -> dict:
         self._need(who, HUMAN)
-        b = self._bird(name)
-        self.db.execute("UPDATE birds SET muted=? WHERE id=?", (int(on), b["id"]))
-        self._emit("mute", who, bird=b["name"], on=on)
-        return self.bird_view(b["name"])
+        b = self._robot(name)
+        self.db.execute("UPDATE robots SET muted=? WHERE id=?", (int(on), b["id"]))
+        self._emit("mute", who, robot=b["name"], on=on)
+        return self.robot_view(b["name"])
 
     def appoint(self, who: Actor, name: str = "") -> dict:
         """Only the human makes a moderator, and there is one at a time."""
         self._need(who, HUMAN)
-        b = self._bird(name) if name else None
+        b = self._robot(name) if name else None
         if b and b["state"] != "in":
             raise Nope(409, f"{b['name']} has to come in first")
-        self.db.execute("UPDATE birds SET rank=? WHERE session=? AND rank=?", (WORKER, self.sid, MODERATOR))
+        self.db.execute("UPDATE robots SET rank=? WHERE session=? AND rank=?", (WORKER, self.sid, MODERATOR))
         if b:
-            self.db.execute("UPDATE birds SET rank=? WHERE id=?", (MODERATOR, b["id"]))
-        self._emit("rank", who, bird=b["name"] if b else None)
+            self.db.execute("UPDATE robots SET rank=? WHERE id=?", (MODERATOR, b["id"]))
+        self._emit("rank", who, robot=b["name"] if b else None)
         return {"moderator": b["name"] if b else None}
 
     def status(self, who: Actor, state: str = "", activity: str = "") -> dict:
-        b = self._bird(who.name)
+        b = self._robot(who.name)
         state = state if state in ("idle", "working", "blocked") else b["status"]
         act = clean(activity, 140, True)
         if (state, act) != (b["status"], b["activity"]):
-            self.db.execute("UPDATE birds SET status=?, activity=? WHERE id=?", (state, act, b["id"]))
+            self.db.execute("UPDATE robots SET status=?, activity=? WHERE id=?", (state, act, b["id"]))
         return {"ok": True}
 
     def vitals(self, who: Actor, v: dict) -> None:
         """Merge: a harness that knows only its limits doesn't wipe the speed."""
-        old = json.loads(self._bird(who.name)["vitals"])
+        old = json.loads(self._robot(who.name)["vitals"])
         old.update({k: x for k, x in v.items() if x is not None})
         old["at"] = self.now()
-        self.db.execute("UPDATE birds SET vitals=?, model=CASE WHEN ?!='' THEN ? ELSE model END WHERE id=?",
+        self.db.execute("UPDATE robots SET vitals=?, model=CASE WHEN ?!='' THEN ? ELSE model END WHERE id=?",
                         (json.dumps(old), v.get("model") or "", v.get("model") or "", who.id))
 
     # ------------------------------------------------------------ talking
 
     def _dest(self, who: Actor, to) -> list[str]:
-        """Names as the flock spells them. An empty list means everyone."""
+        """Names as the crew spells them. An empty list means everyone."""
         out: list[str] = []
         for raw in ([to] if isinstance(to, str) else to or []):
             for n in str(raw).replace(",", " ").split():
@@ -411,7 +423,7 @@ class Coop:
                     m = self.moderator()
                     n = m if m and m != who.name else "human"     # no moderator: the human is next in line
                 else:
-                    n = self._bird(n)["name"]
+                    n = self._robot(n)["name"]
                 if n not in out:
                     out.append(n)
         return out
@@ -433,7 +445,7 @@ class Coop:
                     self._braked = True
                     self._emit("brake", COOP, body=f"{self._chatter} messages without a finished task or a word from the "
                                                    "human. Workers are quiet until one of the two happens.")
-                raise Nope(429, "chatter brake: the flock talks a lot and finishes little. Work, submit a task, or wait "
+                raise Nope(429, "chatter brake: the crew talks a lot and finishes little. Work, submit a task, or wait "
                                 "for the human")
             self._chatter += 1
         return self._emit("say", who, dest, task, body)
@@ -465,8 +477,8 @@ class Coop:
             "SELECT * FROM events WHERE session=? AND kind IN('order','revoke') ORDER BY seq", sid)]
         gone = {e["data"]["no"] for e in rows if e["kind"] == "revoke"}
         acks: dict[int, list[str]] = {}
-        for a in self._q("SELECT seq, bird FROM acks WHERE session=? ORDER BY ts", sid):
-            acks.setdefault(a["seq"], []).append(a["bird"])
+        for a in self._q("SELECT seq, robot FROM acks WHERE session=? ORDER BY ts", sid):
+            acks.setdefault(a["seq"], []).append(a["robot"])
         return [{"no": e["data"]["no"], "seq": e["seq"], "ts": e["ts"], "who": e["who"], "rank": e["rank"],
                  "to": e["to"], "body": e["body"], "acks": acks.get(e["seq"], []), "revoked": e["data"]["no"] in gone}
                 for e in rows if e["kind"] == "order" and (all_ or e["data"]["no"] not in gone)]
@@ -498,7 +510,7 @@ class Coop:
         return self.session()
 
     def freeze(self, who: Actor, on: bool = True) -> dict:
-        """Everything stops: birds can't act, hatched agents are killed by their runners."""
+        """Everything stops: robots can't act, rezzed agents are killed by their runners."""
         self._need(who, HUMAN)
         st = self.session()["state"]
         if st == "closed":
@@ -537,7 +549,7 @@ class Coop:
             if to:
                 d = self._dest(who, to)
                 if len(d) != 1 or d[0] == "human":
-                    raise Nope(422, "a task has one owner, and it is a bird")
+                    raise Nope(422, "a task has one owner, and it is a robot")
                 owner = d[0]
                 if not boss and owner != who.name:
                     raise Nope(403, "only the moderator or the human hands out work; propose it without an owner")
@@ -593,7 +605,7 @@ class Coop:
                 if to:
                     d = self._dest(who, to)
                     if len(d) != 1 or d[0] == "human":
-                        raise Nope(422, "assign it to one bird")
+                        raise Nope(422, "assign it to one robot")
                     owner = d[0]
                 elif do == "assign":
                     owner = None
@@ -640,8 +652,8 @@ class Coop:
 
     # ------------------------------------------------------------ reading
 
-    def bird_view(self, name: str, sid: str | None = None) -> dict:
-        b = self._one("SELECT * FROM birds WHERE session=? AND name=?", sid or self.sid, name)
+    def robot_view(self, name: str, sid: str | None = None) -> dict:
+        b = self._one("SELECT * FROM robots WHERE session=? AND name=?", sid or self.sid, name)
         return self._view(b) if b else {}
 
     def _view(self, b: dict) -> dict:
@@ -651,8 +663,8 @@ class Coop:
                 "away": away, "status": "away" if away else b["status"], "activity": b["activity"],
                 "vitals": json.loads(b["vitals"])}
 
-    def flock(self, sid: str | None = None) -> list[dict]:
-        return [self._view(b) for b in self._q("SELECT * FROM birds WHERE session=? ORDER BY id", sid or self.sid)]
+    def crew(self, sid: str | None = None) -> list[dict]:
+        return [self._view(b) for b in self._q("SELECT * FROM robots WHERE session=? ORDER BY id", sid or self.sid)]
 
     def events(self, sid: str | None = None, after: int = 0, limit: int = 2000, last: bool = False) -> list[dict]:
         rows = self._q(f"SELECT * FROM events WHERE session=? AND seq>? ORDER BY seq {'DESC' if last else 'ASC'} LIMIT ?",
@@ -661,16 +673,16 @@ class Coop:
 
     def snapshot(self, sid: str | None = None) -> dict:
         live = not sid or sid == self.sid
-        return {"session": self.session(sid), "flock": self.flock(sid), "tasks": self.tasks(sid),
+        return {"session": self.session(sid), "crew": self.crew(sid), "tasks": self.tasks(sid),
                 "orders": self.orders(sid, all_=True), "leases": self.leases() if live else [], "live": live,
                 "now": self.now()}
 
-    # ------------------------------------------------------------ what a bird hears
+    # ------------------------------------------------------------ what a robot hears
 
     def hears(self, me: dict, ev: dict, busy: bool = False) -> tuple[bool, bool]:
-        """(does this event concern the bird, is it worth waking it for).
+        """(does this event concern the robot, is it worth waking it for).
 
-        Every delivered line costs the reader tokens, and waking a bird costs a
+        Every delivered line costs the reader tokens, and waking a robot costs a
         whole turn. So chatter between others is not delivered, and a colleague's
         note to everyone waits until there is a better reason to wake up.
         """
@@ -697,9 +709,9 @@ class Coop:
         if k == "goal":
             return True, True
         if k == "rank":
-            return True, d.get("bird") == name
+            return True, d.get("robot") == name
         if k in ("mute", "kick"):
-            return d.get("bird") == name, False
+            return d.get("robot") == name, False
         if k == "task":
             if d["owner"] == name:
                 return True, d["do"] in ("add", "assign", "return", "reopen", "accept", "drop")
@@ -715,12 +727,12 @@ class Coop:
         return False, False
 
     def listen(self, who: Actor, after: int | None = None) -> tuple[list[dict], bool, int]:
-        """(events for this bird, wake it?, new cursor). Nothing is lost if the bird dies
+        """(events for this robot, wake it?, new cursor). Nothing is lost if the robot dies
         mid-delivery: the cursor moves only when it comes back and says how far it got."""
-        b = self._bird(who.name)
+        b = self._robot(who.name)
         cur = b["cursor"] if after is None else max(b["cursor"], min(after, self._top()))
         if cur != b["cursor"]:
-            self.db.execute("UPDATE birds SET cursor=? WHERE id=?", (cur, b["id"]))
+            self.db.execute("UPDATE robots SET cursor=? WHERE id=?", (cur, b["id"]))
         busy = bool(self._one("SELECT 1 x FROM tasks WHERE session=? AND owner=? AND state='doing'", self.sid, b["name"]))
         out, wake, top = [], False, cur
         for ev in self.events(after=cur, limit=500):

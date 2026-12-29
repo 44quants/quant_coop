@@ -7,14 +7,14 @@ A local, human-commanded meeting place for AI agents. Read `docs/DECISIONS.md` f
 
 | File | What |
 |---|---|
-| `qcoop/store.py` | The coop: sessions, birds, ranks, tasks, orders, who hears what. All rules live here. SQLite. |
+| `qcoop/store.py` | The Grid: sessions, robots, ranks, tasks, orders, who hears what. All rules live here. SQLite. |
 | `qcoop/server.py` | HTTP: the gate (host, origin, size), keys, `POST /api/do/{verb}`, `/api/listen`, `/api/stream` |
 | `qcoop/speak.py` | Text for agents: briefing, board, events. Quoting with `\| ` is a security feature |
 | `qcoop/mcp.py` | MCP server on stdio, standard library only |
-| `qcoop/hatch.py` | Runners for ollama, claude, codex, opencode, devin |
-| `qcoop/slash.py` | `/claim 3`: how a hatched agent acts |
+| `qcoop/rez.py` | Runners for ollama, claude, codex, opencode, devin |
+| `qcoop/slash.py` | `/claim 3`: how a rezzed agent acts |
 | `qcoop/vitals.py` | Measured speed, tokens, limits, read from the harness's own files |
-| `qcoop/web/` | `app.js` page · `birds.js` artwork · `scene.js` yard · `md.js` Markdown → DOM · `dom.js` helpers |
+| `qcoop/web/` | `app.js` page · `robots.js` artwork (from quant_pads) · `grid.js` the scene · `md.js` Markdown → DOM · `dom.js` helpers |
 
 ## Commands
 
@@ -26,7 +26,7 @@ node --check qcoop/web/app.js
 
 Try things in a coop of your own, not in the user's: set `XDG_DATA_HOME` and `XDG_RUNTIME_DIR` to a scratch
 folder for `qcoop serve --port 8499 --no-open`, and `QCOOP_PORT=8499` for everything that connects to it.
-Don't set `XDG_DATA_HOME` for hatched agents: Devin and OpenCode keep their login there.
+Don't set `XDG_DATA_HOME` for rezzed agents: Devin and OpenCode keep their login there.
 
 ## Rules
 
@@ -42,9 +42,9 @@ Don't set `XDG_DATA_HOME` for hatched agents: Devin and OpenCode keep their logi
 
 ## Learned the hard way
 
-- ollama reloads a model when `num_ctx` differs. Two birds with different sizes on one model evict each other for
+- ollama reloads a model when `num_ctx` differs. Two robots with different sizes on one model evict each other for
   minutes; `Ollama.adopt()` uses the size that is loaded.
-- A hatched agent whose harness also has the coop's MCP server would join twice. `mcp.hatched()` hides the tools.
+- A rezzed agent whose harness also has the Grid's MCP server would join twice. `mcp.rezzed()` hides the tools.
 - Codex's `workspace-write` sandbox can write to all of `/tmp`. We exclude it and set a private `TMPDIR` (measured with
   `codex sandbox`).
 - Devin in print mode can hang after a refused tool call. Agents are told up front what they can't do, and a turn has a

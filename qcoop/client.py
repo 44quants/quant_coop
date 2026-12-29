@@ -1,4 +1,4 @@
-"""Talking to the coop. Standard library only, so it starts in a blink.
+"""Talking to the Grid. Standard library only, so it starts in a blink.
 
 There is no setting for a host name: the address is always 127.0.0.1, so no
 prompt can talk an agent into sending its key somewhere else.
@@ -44,7 +44,7 @@ class Client:
             r = con.getresponse()
             raw = r.read()
         except (OSError, http.client.HTTPException) as e:
-            raise CoopError(0, "the coop isn't running. The human starts it with `qcoop serve`") from e
+            raise CoopError(0, "the Grid isn't running. The human starts it with `qcoop serve`") from e
         finally:
             con.close()
         try:

@@ -54,8 +54,8 @@ def test_login_guessing_is_throttled(web):
     assert codes[0] == 401 and codes[-1] == 429
 
 
-def test_a_bird_is_not_the_human(web):
-    t = web.bird("Claude")
+def test_a_robot_is_not_the_human(web):
+    t = web.robot("Claude")
     web.do(web.key, "appoint", name="Claude")
     assert web.get("/api/state", t).status_code == 401
     for verb, args in {"freeze": {}, "close": {}, "goal": {"goal": "x"}, "kick": {"name": "Claude"},
@@ -66,7 +66,7 @@ def test_a_bird_is_not_the_human(web):
 
 
 def test_at_the_door_you_only_wait(web):
-    t = web.bird("Stray", invite=False)
+    t = web.robot("Stray", invite=False)
     for verb in ("say", "task", "leave", "status"):
         assert web.do(t, verb, text="hi").status_code == 403
     assert web.get("/api/board", t).status_code == 403
@@ -77,12 +77,12 @@ def test_at_the_door_you_only_wait(web):
 
 def test_crowd_at_the_door(web):
     for i in range(8):
-        web.bird(f"B{i}", invite=False)
+        web.robot(f"B{i}", invite=False)
     assert web.c.post("/api/knock", json={"name": "B9"}).status_code == 429
 
 
 def test_unknown_fields_and_types(web):
-    t = web.bird("A")
+    t = web.robot("A")
     assert web.do(t, "say", text="x", rank=3).status_code == 422
     assert web.do(t, "say", text={"a": 1}).status_code == 422
     assert web.do(t, "__class__").status_code == 404
@@ -107,7 +107,7 @@ def test_static_files_stay_in_their_folder(web):
 
 
 def test_page_has_no_injection_sinks():
-    """Text from birds becomes text nodes. These would make it something else."""
+    """Text from robots becomes text nodes. These would make it something else."""
     for f in WEB.glob("*.js"):
         src = f.read_text()
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|srcdoc", src), f.name
@@ -134,8 +134,8 @@ def test_listens_on_loopback_only():
 
 
 def test_listen_wakes_up_and_reports(web):
-    a, b = web.bird("A"), web.bird("B")
-    assert "Welcome" in web.get("/api/brief", b).json()["text"]
+    a, b = web.robot("A"), web.robot("B")
+    assert "Greetings, program" in web.get("/api/brief", b).json()["text"]
     web.do(a, "say", text="psst", to="B")
     got = web.listen(b, wait=5)
     assert got["wake"] and "| psst" in got["text"]

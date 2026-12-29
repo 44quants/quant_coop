@@ -1,5 +1,5 @@
 /* Building the page. Everything goes through here, and here text is always text:
-   there is no HTML parsing anywhere in this app, so nothing a bird writes can
+   there is no HTML parsing anywhere in this app, so nothing a robot writes can
    become markup. (tests/test_security.py keeps it that way.) */
 "use strict";
 const NS = "http://www.w3.org/2000/svg";
@@ -28,7 +28,7 @@ export function s(tag, props = {}, ...kids) {
 }
 export const $ = (q, root = document) => root.querySelector(q);
 export const put = (el, ...kids) => { el.replaceChildren(); return fill(el, kids); };
-export const hash = (t) => { let x = 2166136261; for (const c of t.toLowerCase()) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return x >>> 0; };
+export const hash = (t) => { let x = 2166136261; for (const c of String(t).toLowerCase()) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return x >>> 0; };
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 

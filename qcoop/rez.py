@@ -1,8 +1,8 @@
-"""`qcoop hatch`: a bird that costs nothing while it waits.
+"""`qcoop rez`: a robot that costs nothing while it waits.
 
 The runner listens; the agent runs only when something concerns it. That is what
-makes a flock affordable: an agent that polls pays for its whole context every
-minute, a hatched one pays per answer. The runner also measures every answer.
+makes a crew affordable: an agent that polls pays for its whole context every
+minute, a rezzed one pays per answer. The runner also measures every answer.
 
 The human starts it, in a terminal, in a folder of their choice. Agents can only
 read there unless `--hands edit` is given, and there is no way to turn a
@@ -32,7 +32,7 @@ EDIT_TOOLS = {**READ_TOOLS, "edit": "allow", "write": "allow", "patch": "allow",
 
 
 class Stopped(Exception):
-    """The human froze or closed the coop in the middle of a turn."""
+    """The human froze or closed the Grid in the middle of a turn."""
 
 
 class Brain:
@@ -52,7 +52,7 @@ class Brain:
         return (f"YOUR HANDS\nYou work in {self.cwd}. You can read files there" + (
             " and edit them" if self.hands == "edit" else ", but not write any") + (
             ". You can't run commands: don't try, and say what you couldn't check. Hand in results as text; "
-            "your answer is the only way you talk to the coop, there are no tools for it."))
+            "your answer is the only way you talk to the Grid, there are no tools for it."))
 
     def think(self, prompt: str) -> tuple[str, dict]:
         raise NotImplementedError
@@ -75,7 +75,7 @@ class Brain:
         with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as err:
             self.child = c = subprocess.Popen(cmd, cwd=self.cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err,
                                               text=True, encoding="utf-8", errors="replace", start_new_session=True,
-                                              env={**os.environ, "QCOOP_HATCHED": "1", **(env or {})})
+                                              env={**os.environ, "QCOOP_REZZED": "1", **(env or {})})
             try:
                 out, _ = c.communicate(prompt, timeout=self.patience)
             except subprocess.TimeoutExpired:
@@ -125,7 +125,7 @@ class Ollama(Brain):
 
     def adopt(self) -> None:
         """Ollama reloads a model whenever the context size differs. If another program has it
-        loaded, use it as it is; two birds on one model would otherwise evict each other all night."""
+        loaded, use it as it is; two robots on one model would otherwise evict each other all night."""
         con = http.client.HTTPConnection("127.0.0.1", 11434, timeout=5)
         try:
             con.request("GET", "/api/ps")
@@ -336,10 +336,10 @@ class Runner:
         self.coop.vitals({"model": self.brain.model or None, "source": "measured",
                           "free": True if self.harness == "ollama" else None})
         if d["state"] != "in":
-            self.say(f"{self.name} is at the door; let it in on the page")
+            self.say(f"{self.name} requests access; grant it on the page")
             while self.coop.listen(60)["state"] != "in":
                 pass
-        self.say(f"{self.name} is in, and sleeps until somebody needs it (Ctrl-C to stop)")
+        self.say(f"{self.name} is on the Grid, asleep until somebody needs it (Ctrl-C to stop)")
         fresh, cursor, owed = True, None, ""
         while True:
             try:
@@ -350,7 +350,7 @@ class Runner:
                 time.sleep(5)                   # the server is being restarted; our key survives a resume
                 continue
             if r["session"] == "closed":
-                self.say("the session is over, good night")
+                self.say("end of line: the session is closed")
                 return
             if not r["wake"] or r["session"] == "frozen":
                 if r["session"] == "frozen":
@@ -418,7 +418,7 @@ class Runner:
                 self.say(f"refused: {e.msg}")
                 refused.append(f"{verb} {json.dumps({k: str(x)[:80] for k, x in args.items() if x})}: {e.msg}")
         if refused and retry:
-            self.turn("The coop refused this:\n" + "\n".join(refused) + "\nCorrect only that, or write /quiet.", reply_to, False)
+            self.turn("The Grid refused this:\n" + "\n".join(refused) + "\nCorrect only that, or write /quiet.", reply_to, False)
         self.quiet("status", state="idle", activity="")
         return True
 
@@ -449,7 +449,7 @@ class Runner:
             self.coop.do(verb, **args)
 
 
-def hatch(harness: str, name: str, model: str, cwd: str, hands: str, role: str, invite: str, extra: list[str],
+def rez(harness: str, name: str, model: str, cwd: str, hands: str, role: str, invite: str, extra: list[str],
           ctx: int = 0, reason: bool = False, minutes: float = 15) -> int:
     brain = BRAINS[harness](model, cwd, hands, extra)
     brain.patience = max(1.0, minutes) * 60
@@ -466,7 +466,7 @@ def hatch(harness: str, name: str, model: str, cwd: str, hands: str, role: str, 
     except KeyboardInterrupt:
         brain.halt()
         run.quiet("leave")
-        print(f"\n[{name}] left the coop")
+        print(f"\n[{name}] left the Grid")
     except CoopError as e:
         brain.halt()
         print(f"[{name}] {e.msg}", file=sys.stderr)

@@ -21,8 +21,8 @@ def markdown(c: Coop, sid: str) -> str:
     out = [f"# {s['title']}", "", f"`{s['id']}` · {time.strftime('%Y-%m-%d %H:%M', time.localtime(s['created']))} · {s['state']}", ""]
     if s["goal"]:
         out += ["## Goal", "", _md(s["goal"]), ""]
-    out += ["## Flock", ""]
-    for b in c.flock(sid):
+    out += ["## Crew", ""]
+    for b in c.crew(sid):
         out.append(f"- **{b['name']}** ({b['harness']} {b['model']})" + (" · moderator" if b["rank"] == 2 else ""))
     orders = c.orders(sid, all_=True)
     if orders:
@@ -48,11 +48,11 @@ def markdown(c: Coop, sid: str) -> str:
         elif e["kind"] == "task":
             out += [f"*{_t(e['ts'])} · {e['who']}: {d['do']} task {e['task']} “{d['title']}” → {d['state']}*", ""]
         elif e["kind"] != "lease":
-            who = d.get("bird") or e["who"]
+            who = d.get("robot") or e["who"]
             out += [f"*{_t(e['ts'])} · {e['kind']}{'' if e['kind'] in ('open', 'resume', 'close', 'freeze', 'thaw') else ' · ' + who}*", ""]
     return "\n".join(out) + "\n"
 
 
 def jsonl(c: Coop, sid: str) -> str:
-    head = {"session": c.session(sid), "flock": c.flock(sid), "tasks": c.tasks(sid)}
+    head = {"session": c.session(sid), "crew": c.crew(sid), "tasks": c.tasks(sid)}
     return "\n".join(json.dumps(x, ensure_ascii=False) for x in [head, *c.events(sid, limit=100_000)]) + "\n"

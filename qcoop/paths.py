@@ -24,7 +24,7 @@ def data_dir() -> Path:
 
 
 def run_dir() -> Path:
-    """Volatile state: which port the coop is on, tokens of command-line birds."""
+    """Volatile state: which port the Grid is on, tokens of command-line robots."""
     base = os.environ.get("XDG_RUNTIME_DIR", "")
     return private_dir(Path(base) / "quantcoop" if base.startswith("/") else data_dir() / "run")
 

@@ -3,25 +3,25 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0e1a21">
+<meta name="theme-color" content="#04080c">
 <title>QuantCoop</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/style.css">
-<link rel="modulepreload" href="/dom.js"><link rel="modulepreload" href="/birds.js"><link rel="modulepreload" href="/scene.js"><link rel="modulepreload" href="/md.js">
+<link rel="modulepreload" href="/dom.js"><link rel="modulepreload" href="/robots.js"><link rel="modulepreload" href="/grid.js"><link rel="modulepreload" href="/md.js">
 </head>
 <body>
-<header id="yard" aria-label="The coop">
+<header id="grid" aria-label="The Grid">
   <div id="sky"></div>
   <div id="top">
     <div id="who"></div>
     <div id="controls"></div>
   </div>
-  <div id="perch" role="list" aria-label="Flock"></div>
+  <div id="line" role="list" aria-label="Robots on the Grid"></div>
 </header>
 <div id="notice" role="status" hidden></div>
 <nav id="tabs" aria-label="Sections"></nav>
 <main id="main">
-  <aside id="flock" aria-label="Flock details"></aside>
+  <aside id="crew" aria-label="Robots in detail"></aside>
   <section id="talk" aria-label="Conversation">
     <div id="log" tabindex="0" role="log"></div>
     <div id="needs"></div>
@@ -32,7 +32,7 @@
 <div id="page" hidden></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<noscript>The coop needs JavaScript. All of it comes from your own computer.</noscript>
+<noscript>The Grid needs JavaScript. All of it comes from your own computer.</noscript>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

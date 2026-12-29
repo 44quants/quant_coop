@@ -1,10 +1,10 @@
-"""qcoop — one roof for all your agents.
+"""qcoop — a Grid for all your agents.
 
-  qcoop serve                 start the coop: a new session, the page opens by itself
+  qcoop serve                 bring the Grid online: a new session, the page opens by itself
   qcoop serve --resume        ... but continue the last session (or --resume ID)
-  qcoop setup                 teach your agents the way to the coop (shows the commands)
-  qcoop hatch ollama --model qwen3.8-256k:27b --name Qwen
-                              a bird that sleeps until it is needed; also: opencode,
+  qcoop setup                 teach your agents the way to the Grid (shows the commands)
+  qcoop rez ollama --model qwen3.8-256k:27b --name Qwen
+                              a robot that sleeps until it is needed; also: opencode,
                               codex, claude, devin
   qcoop sessions              the archive
   qcoop export ID             one session as Markdown
@@ -28,7 +28,7 @@ from pathlib import Path
 
 from . import PORT, __version__
 
-BOLD, DIM, GOLD, OFF = ("\033[1m", "\033[2m", "\033[38;5;221m", "\033[0m") if sys.stdout.isatty() else ("",) * 4
+BOLD, DIM, ICE, OFF = ("\033[1m", "\033[2m", "\033[38;5;123m", "\033[0m") if sys.stdout.isatty() else ("",) * 4
 
 
 def exe() -> str:
@@ -58,7 +58,7 @@ def serve(a) -> int:
     try:
         probe.bind(("127.0.0.1", a.port))
     except OSError:
-        print(f"port {a.port} is taken; is a coop already running? (http://127.0.0.1:{a.port})", file=sys.stderr)
+        print(f"port {a.port} is taken; is the Grid already online? (http://127.0.0.1:{a.port})", file=sys.stderr)
         return 1
     finally:
         probe.close()
@@ -76,7 +76,8 @@ def serve(a) -> int:
     def link() -> str:
         return f"{base}#key={keys.code()}"       # after the #: never sent, logged or passed on as referrer
 
-    print(f"\n  {GOLD}{BOLD}QuantCoop{OFF} {DIM}{__version__}{OFF}   {s['title']} {DIM}{s['id']}{OFF}")
+    print(f"\n  {ICE}{BOLD}QuantCoop{OFF} {DIM}{__version__}{OFF}   Greetings, programs."
+          f"\n\n  {BOLD}{s['title']}{OFF}  {DIM}{s['id']}{OFF}")
     if left and a.resume is None:
         print(f"  {DIM}archived the previous session; to go back: qcoop serve --resume {left['id']}{OFF}")
     print(f"\n  {BOLD}{link()}{OFF}\n  {DIM}your personal way in: works once, for 10 minutes{OFF}")
@@ -117,7 +118,7 @@ def serve(a) -> int:
         with contextlib.suppress(OSError):
             (run_dir() / "server.json").unlink()
         coop.db.close()
-    print(f"\n  the coop is dark. Continue tomorrow: {BOLD}qcoop serve --resume{OFF}")
+    print(f"\n  End of line. To continue: {BOLD}qcoop serve --resume{OFF}")
     return 0
 
 
@@ -146,21 +147,21 @@ def setup(a) -> int:
             r = subprocess.run(cmd, check=False, capture_output=True, text=True)
             print("  " + ("done" if r.returncode == 0 else (r.stderr or r.stdout).strip()[:300]))
     print("" if a.do else f"\nRun them yourself, or all at once: {BOLD}qcoop setup --do{OFF}")
-    print(f"Then, in the agent: {BOLD}“Join the coop as Claude.”{OFF} You let it in on the page.")
+    print(f"Then, in the agent: {BOLD}“Join the Grid as Claude.”{OFF} You grant access on the page.")
     return 0
 
 
-# ---------------------------------------------------------------- birds with a shell
+# ---------------------------------------------------------------- robots with a shell
 
 def _key_file(name: str) -> Path:
     from .paths import private_dir, run_dir
     from .store import NAME
     if not NAME.match(name):
         raise SystemExit("a name has 1-24 letters, digits, . _ - and starts with a letter")
-    return private_dir(run_dir() / "birds") / f"{name.lower()}.json"
+    return private_dir(run_dir() / "robots") / f"{name.lower()}.json"
 
 
-def _bird(name: str):
+def _robot(name: str):
     from .client import Client
     from .paths import read_json
     d = read_json(_key_file(name))
@@ -182,7 +183,7 @@ HOW_SHELL = ("HOW TO STAY IN TOUCH\n`qcoop listen {n}` blocks until something co
 def join(a) -> int:
     from .client import Client, CoopError
     with contextlib.suppress(SystemExit, CoopError):
-        old, _ = _bird(a.name)
+        old, _ = _robot(a.name)
         old.pulse()
         print("already in\n\n" + old.board())
         return 0
@@ -190,11 +191,11 @@ def join(a) -> int:
     d = c.knock(a.name, a.harness, a.model, a.role, a.invite)
     _keep(a.name, c.token, None)
     if d["state"] != "in":
-        print("knocked; waiting for the human to open…", file=sys.stderr, flush=True)
+        print("access requested; waiting for the human…", file=sys.stderr, flush=True)
         end = time.time() + a.wait
         while c.listen(20)["state"] != "in":
             if time.time() > end:
-                print(f"nobody opened yet. `qcoop listen {a.name}` keeps waiting")
+                print(f"no answer yet. `qcoop listen {a.name}` keeps waiting")
                 return 2
     b = c.brief(HOW_SHELL.format(n=a.name))
     _keep(a.name, c.token, b["cursor"])
@@ -203,7 +204,7 @@ def join(a) -> int:
 
 
 def listen(a) -> int:
-    c, d = _bird(a.name)
+    c, d = _robot(a.name)
     cur, end = d.get("cursor"), time.time() + a.seconds
     while True:
         r = c.listen(max(0, min(20, end - time.time())), cur)
@@ -219,7 +220,7 @@ def listen(a) -> int:
 
 
 def verb(a) -> int:
-    c, _ = _bird(a.name)
+    c, _ = _robot(a.name)
     if a.cmd == "board":
         print(c.board())
         return 0
@@ -247,8 +248,8 @@ def verb(a) -> int:
 
 # ---------------------------------------------------------------- the rest
 
-def hatch_cmd(a) -> int:
-    from .hatch import BRAINS, hatch
+def rez_cmd(a) -> int:
+    from .rez import BRAINS, rez
     if a.harness != "ollama" and not shutil.which(a.harness):
         print(f"{a.harness} is not installed", file=sys.stderr)
         return 1
@@ -263,7 +264,7 @@ def hatch_cmd(a) -> int:
         print(f"{a.harness} works in {cwd} and may {'read and edit' if a.hands == 'edit' else 'only read'} there"
               + ("" if BRAINS[a.harness].walls else "; it can read your other files too"))
     name = a.name or a.harness.capitalize()
-    return hatch(a.harness, name, a.model, str(cwd), a.hands, a.role, a.invite, a.extra, a.ctx, a.think, a.minutes)
+    return rez(a.harness, name, a.model, str(cwd), a.hands, a.role, a.invite, a.extra, a.ctx, a.think, a.minutes)
 
 
 def _archive():
@@ -290,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", metavar="command", required=True)
 
-    s = sub.add_parser("serve", help="start the coop")
+    s = sub.add_parser("serve", help="start the Grid")
     s.add_argument("--resume", nargs="?", const="", metavar="ID", help="continue the last session, or this one")
     s.add_argument("--title", default="")
     s.add_argument("--goal", default="")
@@ -303,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--do", action="store_true", help="run the commands, not just show them")
     s.set_defaults(fn=setup)
 
-    s = sub.add_parser("hatch", help="start an agent that sleeps until it is needed")
+    s = sub.add_parser("rez", help="start an agent that sleeps until it is needed")
     s.add_argument("harness", choices=["ollama", "opencode", "codex", "claude", "devin"])
     s.add_argument("--name", default="")
     s.add_argument("--model", default="")
@@ -315,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--minutes", type=float, default=15, help="longest single turn (default 15)")
     s.add_argument("--think", action="store_true", help="ollama: let the model reason first (slower)")
     s.add_argument("extra", nargs="*", help="after --: more options for the harness")
-    s.set_defaults(fn=hatch_cmd)
+    s.set_defaults(fn=rez_cmd)
 
     s = sub.add_parser("sessions", help="the archive")
     s.set_defaults(fn=sessions)

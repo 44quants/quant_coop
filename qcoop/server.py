@@ -1,4 +1,4 @@
-"""The daemon: one page for the human, one small API for the birds.
+"""The daemon: one page for the human, one small API for the robots.
 
 Security model in five lines (the long version is docs/SECURITY.md):
 - It listens on 127.0.0.1 and nothing else. There is no option to change that.
@@ -7,7 +7,7 @@ Security model in five lines (the long version is docs/SECURITY.md):
 - The human's key lives in memory only. It is traded for a one-time code that
   the terminal prints, so no file on this disk makes an agent human.
 - It never starts a process, opens a file by a name somebody sent, or fetches a URL.
-- Everything a bird writes is data. The page builds it with textContent only.
+- Everything a robot writes is data. The page builds it with textContent only.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import PORT, __version__, archive, speak
-from .store import FARMER, HUMAN, Actor, Coop, Nope, digest
+from .store import HUMAN, USER, Actor, Coop, Nope, digest
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 128 * 1024
@@ -117,7 +117,7 @@ class Goal(Strict):
     title: str = Field("", max_length=160)
 
 
-class Bird(Strict):
+class Robot(Strict):
     name: str = Field("", max_length=40)
 
 
@@ -141,10 +141,10 @@ class Empty(Strict):
 VERBS: dict[str, tuple[type[Strict], str]] = {
     "say": (Say, "say"), "order": (Order, "order"), "revoke": (No, "revoke"), "ack": (No, "ack"),
     "task": (Task, "task"), "reserve": (Reserve, "reserve"), "status": (Status, "status"), "leave": (Empty, "leave"),
-    "goal": (Goal, "set_goal"), "appoint": (Bird, "appoint"), "admit": (Bird, "admit"), "kick": (Bird, "kick"),
+    "goal": (Goal, "set_goal"), "appoint": (Robot, "appoint"), "admit": (Robot, "admit"), "kick": (Robot, "kick"),
     "mute": (Mute, "mute"), "freeze": (Switch, "freeze"), "close": (Empty, "close"),
 }
-BIRDS_ONLY = {"ack", "status", "leave"}
+ROBOTS_ONLY = {"ack", "status", "leave"}
 
 
 class Bell:
@@ -205,7 +205,7 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
     keys = keys or Keys()
     bell = Bell()
     coop.on_event = bell.ring
-    listening: dict[int, int] = {}       # bird id -> open listen calls
+    listening: dict[int, int] = {}       # robot id -> open listen calls
     stopping = asyncio.Event()
 
     @contextlib.asynccontextmanager
@@ -279,12 +279,12 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
     def human(r: Request) -> Actor:
         if not keys.ok(bearer(r)):
             raise Nope(401, "this needs the human's key; open the link the terminal printed")
-        return FARMER
+        return USER
 
-    def bird(r: Request) -> tuple[Actor, dict]:
+    def robot(r: Request) -> tuple[Actor, dict]:
         got = coop.who_is(bearer(r))
         if not got:
-            raise Nope(401, "the coop doesn't know this key: the session changed or you were removed. Join again")
+            raise Nope(401, "the Grid doesn't know this key: the session changed or you were removed. Join again")
         coop.touch(got[0].id)
         return got
 
@@ -303,7 +303,7 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
 
     @app.post("/api/knock")
     async def knock(b: Knock):
-        waiting = [x for x in coop.flock() if x["state"] == "knocking"]
+        waiting = [x for x in coop.crew() if x["state"] == "knocking"]
         if not b.invite and len(waiting) >= 8:
             raise Nope(429, "there is a crowd at the door; the human has to answer first")
         return coop.knock(b.name, b.harness, b.model, b.role, b.invite.strip())
@@ -313,12 +313,12 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
     @app.post("/api/do/{verb}")
     async def do(verb: str, r: Request):
         if keys.ok(bearer(r)):
-            who, row = FARMER, None
+            who, row = USER, None
         else:
-            who, row = bird(r)
+            who, row = robot(r)
             if row["state"] != "in":
                 raise Nope(403, "you are at the door: call listen and wait for the human to let you in")
-        if verb not in VERBS or (who.rank == HUMAN and verb in BIRDS_ONLY):
+        if verb not in VERBS or (who.rank == HUMAN and verb in ROBOTS_ONLY):
             raise Nope(404, "unknown verb")
         shape, method = VERBS[verb]
         try:
@@ -331,12 +331,12 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
             bell.ring()
         return {"ok": True, "result": res}
 
-    # -------------------------------------------------------- birds
+    # -------------------------------------------------------- robots
 
     @app.get("/api/listen")
     async def listen(r: Request, wait: float = 45, after: int | None = None, text: bool = True):
         """Long poll. Returns as soon as something is worth waking up for."""
-        who, _ = bird(r)
+        who, _ = robot(r)
         end = time.monotonic() + max(0.0, min(wait, 3600.0))
         listening[who.id] = listening.get(who.id, 0) + 1
         bell.ring()                       # the page shows who is all ears
@@ -347,7 +347,7 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
                 # no await between reading the store and waiting, or a wake-up could slip through
                 got = coop.who_is(bearer(r))
                 if not got:
-                    raise Nope(401, "you are no longer in the coop")
+                    raise Nope(401, "you are no longer in the Grid")
                 who, row = got
                 coop.touch(who.id)
                 state, left = coop.session()["state"], end - time.monotonic()
@@ -365,7 +365,7 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
 
     @app.get("/api/brief")
     async def brief(r: Request, how: str = ""):
-        who, row = bird(r)
+        who, row = robot(r)
         if row["state"] != "in":
             raise Nope(403, "you are at the door: call listen and wait for the human to let you in")
         top = coop._top()
@@ -374,7 +374,7 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
 
     @app.get("/api/board")
     async def board(r: Request):
-        who, row = bird(r)
+        who, row = robot(r)
         if row["state"] != "in":
             raise Nope(403, "you are at the door")
         return {"text": speak.board(coop, who.name)}
@@ -382,12 +382,12 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
     @app.get("/api/pulse")
     async def pulse(r: Request):
         """I'm alive; am I still welcome? Runners ask this while their agent works."""
-        who, row = bird(r)
+        who, row = robot(r)
         return {"session": coop.session()["state"], "state": row["state"], "muted": bool(row["muted"]), "rank": who.rank}
 
     @app.post("/api/vitals")
     async def vitals(v: Vitals, r: Request):
-        who, _ = bird(r)
+        who, _ = robot(r)
         coop.vitals(who, v.model_dump())
         bell.ring()
         return {"ok": True}
@@ -396,8 +396,8 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
 
     def snap(sid: str | None = None) -> dict:
         s = coop.snapshot(sid)
-        ids = {b["name"]: b["id"] for b in coop._q("SELECT id,name FROM birds WHERE session=?", coop.sid)}
-        for b in s["flock"]:
+        ids = {b["name"]: b["id"] for b in coop._q("SELECT id,name FROM robots WHERE session=?", coop.sid)}
+        for b in s["crew"]:
             b["ears"] = bool(s["live"] and listening.get(ids.get(b["name"], 0)))
         return s
 
