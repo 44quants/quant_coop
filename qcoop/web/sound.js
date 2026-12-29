@@ -19,7 +19,7 @@ const SCALE = [220, 261.6, 293.7, 329.6, 392, 440, 523.3, 587.3, 659.3];
 /* every robot has its own three notes, always the same */
 export function blip(name) {
   const x = hash(name), pts = [];
-  for (let i = 0; i < 3; i++) { const t = i * .07, n = SCALE[(x >> (i * 4)) % 9] * 2; pts.push([t, n, 0], [t + .008, n, 1], [t + .05, n, .5], [t + .06, n, 0]); }
+  for (let i = 0; i < 3; i++) { const t = i * .07, n = SCALE[(x >>> (i * 4)) % 9] * 2; pts.push([t, n, 0], [t + .008, n, 1], [t + .05, n, .5], [t + .06, n, 0]); }
   tone(pts);
 }
 export const rez = () => tone([[0, 90, 0], [.1, 180, .8], [.5, 880, 1], [.7, 890, 0]], { type: "sawtooth", cut: 300, end: 5000 });

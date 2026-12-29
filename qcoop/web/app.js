@@ -66,7 +66,7 @@ function news(d) {
   S.live = { ...S.live, ...state, now: Date.now() / 1000 };
   const top = S.events.at(-1)?.seq || 0, fresh = events.filter((e) => e.seq > top);
   S.events.push(...fresh);
-  if (!S.archive) { render(); for (const e of fresh) perform(e); }
+  if (!S.archive) { render(); for (const e of fresh) try { perform(e); } catch (x) { console.error(x); } }      // a failed show is not an outage
   if (document.hidden) { S.unread += fresh.filter((e) => ["say", "order"].includes(e.kind) && e.rank !== HUMAN && (e.to.includes("human") || !e.to.length)).length; title(); }
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { S.unread = 0; title(); } });
