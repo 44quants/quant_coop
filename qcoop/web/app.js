@@ -1,0 +1,420 @@
+/* QuantCoop: the human's page. Plain modules, no framework, no build. */
+"use strict";
+import { h, $, put, icon } from "./dom.js";
+import { md, inline, plain } from "./md.js";
+import { bird, farmer, egg, seal, latin, scarf } from "./birds.js";
+import { yard, skyName } from "./scene.js";
+import { sound, chirp, crow, ding } from "./sound.js";
+
+const S = { key: localStorage.qcoop_key || "", live: null, events: [], archive: null, aevents: [], cut: null, to: [], decree: false, tab: "talk", retry: 0, unread: 0, invite: "" };
+const HUMAN = 3, MOD = 2;
+let scene = null, abort = null, playing = 0;
+
+/* ------------------------------------------------------------ the wire */
+
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { Authorization: "Bearer " + S.key, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  if (r.headers.get("content-type")?.includes("text/plain")) return r.text();
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { locked(); throw new Error("locked"); }
+  if (!r.ok) throw new Error(d.detail || "error " + r.status);
+  return d;
+}
+const act = async (verb, args = {}) => { try { return (await api("POST", "/api/do/" + verb, args)).result; } catch (e) { if (e.message !== "locked") toast(e.message, true); return null; } };
+
+async function start() {
+  /* the key after # never reaches a server log; trade it and wipe it from the address bar */
+  const code = location.hash.match(/^#key=([\w-]+)$/)?.[1];
+  if (code) {
+    history.replaceState(null, "", location.pathname);
+    const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) S.key = localStorage.qcoop_key = d.key; else if (!S.key) return locked(d.detail);
+  }
+  if (!S.key) return locked();
+  await load();
+  route();
+  stream();
+}
+async function load() {
+  const d = await api("GET", "/api/state");
+  S.live = d; S.events = d.events;
+  document.body.classList.remove("locked");
+  build(); render(true);
+}
+async function stream() {
+  abort?.abort(); abort = new AbortController();
+  const my = abort;
+  try {
+    const r = await fetch("/api/stream?after=" + (S.events.at(-1)?.seq || 0), { headers: { Authorization: "Bearer " + S.key }, signal: my.signal, cache: "no-store" });
+    if (r.status === 401) return locked();
+    const rd = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = "";
+    S.retry = 0; notice("");
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      buf += value;
+      for (let i; (i = buf.indexOf("\n\n")) >= 0;) { const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (chunk.startsWith("event: reload")) { await load(); return stream(); }
+        if (chunk.startsWith("data: ")) news(JSON.parse(chunk.slice(6))); }
+    }
+  } catch (e) { if (my.signal.aborted || e.message === "locked") return; }
+  notice("The coop isn't answering. Start it with “qcoop serve --resume” and open the new link; if it is only a hiccup, this page reconnects by itself.");
+  setTimeout(() => { if (abort === my) stream(); }, Math.min(8000, 600 * 2 ** S.retry++));
+}
+function news(d) {
+  const { events, ...state } = d;
+  S.live = { ...S.live, ...state, now: Date.now() / 1000 };
+  const top = S.events.at(-1)?.seq || 0, fresh = events.filter((e) => e.seq > top);
+  S.events.push(...fresh);
+  if (!S.archive) { render(); for (const e of fresh) perform(e); }
+  if (document.hidden) { S.unread += fresh.filter((e) => ["say", "order"].includes(e.kind) && e.rank !== HUMAN && (e.to.includes("human") || !e.to.length)).length; title(); }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { S.unread = 0; title(); } });
+const title = () => { document.title = (S.unread ? `(${S.unread}) ` : "") + (S.live?.session.title ? S.live.session.title + " · " : "") + "QuantCoop"; };
+
+/* ------------------------------------------------------------ what is on stage: live, or the archive */
+
+const now = () => Date.now() / 1000;
+function view() {
+  if (!S.archive) return { ...S.live, events: S.events };
+  if (S.cut === null) return { ...S.archive, events: S.aevents };
+  /* replay: rebuild the tasks from their events, up to the cut */
+  const events = S.aevents.slice(0, S.cut), tasks = new Map(), here = new Map(); let boss = null, state = "open";
+  for (const e of events) {
+    if (e.kind === "task") tasks.set(e.task, { ...S.archive.tasks.find((t) => t.id === e.task), state: e.data.state, owner: e.data.owner });
+    if (e.kind === "join") here.set(e.who, 1);
+    if (e.kind === "leave" || e.kind === "kick") here.delete(e.data.bird);
+    if (e.kind === "rank") boss = e.data.bird;
+    if (e.kind === "freeze") state = "frozen"; if (e.kind === "thaw") state = "open";
+  }
+  const seen = events.at(-1)?.seq || 0;
+  return { ...S.archive, session: { ...S.archive.session, state }, events, tasks: [...tasks.values()], orders: S.archive.orders.filter((o) => o.seq <= seen),
+    flock: S.archive.flock.map((b) => ({ ...b, state: here.has(b.name) ? "in" : "out", away: false, status: "idle", activity: "", rank: b.name === boss ? MOD : 1 })) };
+}
+const inn = (v) => v.flock.filter((b) => b.state === "in");
+const find = (n) => (S.archive || S.live).flock.find((b) => b.name === n);
+
+/* ------------------------------------------------------------ frame */
+
+function build() {
+  if (scene) return;
+  scene = yard(); put($("#sky"), scene.el);
+  document.body.dataset.sky = skyName();
+  setInterval(() => { document.body.dataset.sky = skyName(); for (const t of document.querySelectorAll("time[data-ts]")) t.textContent = ago(+t.dataset.ts); }, 30000);
+  composer();
+  put($("#tabs"), [["flock", "Flock"], ["talk", "Talk"], ["work", "Work"]].map(([id, t]) => h("button", { type: "button", data: { tab: id }, onclick: () => { S.tab = id; document.body.dataset.tab = id; } }, t)));
+  document.body.dataset.tab = S.tab;
+}
+const memo = {};
+function part(id, data, fn) { const k = JSON.stringify(data); if (memo[id] === k) return; memo[id] = k; fn(); }
+
+function render(force) {
+  if (force) for (const k in memo) delete memo[k];
+  const v = view(), s = v.session, ro = !!S.archive, flock = inn(v);
+  document.body.classList.toggle("frozen", s.state === "frozen"); document.body.classList.toggle("over", s.state === "closed"); document.body.classList.toggle("ro", ro);
+  title();
+  part("top", [s.title, s.goal, s.state, s.id, ro, S.cut, S.aevents.length, playing], () => top(v, ro));
+  part("perch", [flock.map((b) => [b.name, b.rank, b.status, b.model, b.harness, b.ears, b.muted, S.to.includes(b.name)]), ro], () => perch(flock));
+  part("lights", v.tasks.map((t) => t.state), () => scene.bulbs(v.tasks));
+  part("flock", [flock.map((b) => ({ ...b, seen: 0 })), ro, Math.floor(now() / 60)], () => cards(flock, v, ro));
+  part("work", [v.tasks, v.orders, v.leases, flock.map((b) => b.name), ro], () => work(v, ro));
+  part("needs", [v.flock.filter((b) => b.state === "knocking"), v.tasks.filter((t) => t.state === "review"), flock.map((b) => b.rank), ro], () => needs(v, ro));
+  part("chips", [flock.map((b) => [b.name, b.rank]), S.to, S.decree, s.state], chips);
+  log(v, force);
+}
+
+function top(v, ro) {
+  const s = v.session;
+  put($("#who"),
+    h("div", { class: "brand" }, h("b", {}, "Quant", h("i", {}, "Coop")), s.state === "frozen" ? h("span", { class: "pill ice" }, "frozen") : null, ro ? h("span", { class: "pill" }, "archive") : null),
+    h("h1", {}, ro ? s.title : h("button", { class: "bare", title: "Change title and goal", onclick: goalDialog }, s.title)),
+    h("p", { class: "goal" }, s.goal ? inline(plain(s.goal, 220)) : ro ? "" : h("button", { class: "bare hint", onclick: goalDialog }, "What is the goal? Set it, and everybody hears it.")));
+  const btn = (ic, t, fn, cls = "", tip = "") => h("button", { type: "button", class: "ctl " + cls, onclick: fn, title: tip || t }, icon(ic), h("span", {}, t));
+  if (ro) {
+    const n = S.aevents.length;
+    return put($("#controls"), S.cut !== null || playing ? h("input", { type: "range", min: "0", max: String(n), value: String(S.cut ?? n), class: "scrub", "aria-label": "Position in the session", oninput: (e) => { stop(); S.cut = +e.target.value; render(); } }) : null,
+      btn(playing ? "pause" : "play", playing ? "Pause" : "Replay", () => playing ? (stop(), render()) : replay()),
+      btn("moon", "Resume", () => ask("Resume this session?", "It becomes the live session again. The one that is live now goes to the archive.", "Resume", async () => { await api("POST", "/api/sessions/resume", { id: s.id }); location.hash = "#/"; })),
+      btn("copy", "Export", () => save(s.id)), btn("back", "Archive", () => { location.hash = "#/archive"; }));
+  }
+  const cold = s.state === "frozen", over = s.state === "closed";
+  put($("#controls"), over ? null : btn("plus", "Invite", inviteDialog, "", "Bring an agent in"),
+    over ? btn("sun", "New session", newDialog, "warm") : btn(cold ? "sun" : "snow", cold ? "Thaw" : "Freeze", () => act("freeze", { on: !cold }), cold ? "warm" : "ice", cold ? "Let everybody carry on" : "Stop every agent right now"),
+    btn("book", "Archive", () => { location.hash = "#/archive"; }), btn("more", "More", moreDialog, "square"));
+}
+
+/* ------------------------------------------------------------ the perch */
+
+const nodes = new Map();
+function perch(flock) {
+  const box = $("#perch"), names = new Set(flock.map((b) => b.name));
+  for (const [n, el] of nodes) if (!names.has(n)) { el.classList.add("fly"); setTimeout(() => el.remove(), 700); nodes.delete(n); }
+  for (const b of flock) {
+    const look = [b.rank, b.model, b.harness].join(), old = nodes.get(b.name);
+    let el = old;
+    if (!old || old.dataset.look !== look) {
+      el = h("button", { type: "button", class: "seat", role: "listitem", data: { look, name: b.name }, onclick: () => { pick(b.name); } }, h("span", { class: "say", "aria-hidden": "true" }), h("span", { class: "zz", "aria-hidden": "true" }, h("i", {}, "z"), h("i", {}, "z"), h("i", {}, "z")), bird(b), h("span", { class: "plate" }, b.name));
+      el.style.setProperty("--d", (b.name.length * 377 % 1000) / -250 + "s");
+      old ? old.replaceWith(el) : (el.classList.add("land"), box.append(el)); nodes.set(b.name, el);
+    }
+    el.className = ["seat", b.status, b.rank === MOD ? "boss" : "", S.to.includes(b.name) ? "on" : "", el.classList.contains("land") ? "land" : "", b.muted ? "muted" : ""].join(" ");
+    el.title = `${b.name}, ${latin(b)} · ${b.status}${b.activity ? ": " + b.activity : ""}\nClick to write to ${b.name}`;
+  }
+  let hint = $("#perch .empty");
+  if (!flock.length && !S.archive) { if (!hint) box.append(h("button", { type: "button", class: "empty", onclick: inviteDialog }, "The perch is empty. Bring in the first bird.")); } else hint?.remove();
+}
+function perform(e) {
+  const el = nodes.get(e.who);
+  if (e.kind === "order") { flash(e.rank === HUMAN); crow(); }
+  if (e.kind === "task" && e.data.state === "done") ding();
+  if (e.kind === "knock") ding();
+  if ((e.kind === "say" || e.kind === "order") && el) {
+    chirp(e.who); const b = $(".say", el); b.textContent = plain(e.body, 44);
+    el.classList.remove("talk"); void el.offsetWidth; el.classList.add("talk"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("talk"), 4200);
+  }
+}
+function flash(gold) { const c = gold ? "sunrise" : "ember"; document.body.classList.remove(c); void document.body.offsetWidth; document.body.classList.add(c); setTimeout(() => document.body.classList.remove(c), 2600); }
+function pick(n) { if (S.archive) return; S.to = S.to.length === 1 && S.to[0] === n ? [] : [n]; render(); $("#composer textarea").focus(); }
+
+/* ------------------------------------------------------------ flock cards */
+
+const num = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(Math.round(n));
+const until = (ts) => { const m = Math.max(0, Math.round((ts - now()) / 60)); return m < 90 ? m + " min" : m < 2880 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " days"; };
+const ago = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+function gauge(label, left, tip, cls = "") {
+  return h("div", { class: "gauge " + cls + (left < 12 ? " low" : left < 35 ? " mid" : ""), title: tip }, h("span", {}, label), h("i", {}, h("b", { vars: { "--w": Math.max(0, Math.min(100, left)) + "%" } })), h("em", {}, Math.round(left) + "%"));
+}
+function cards(flock, v, ro) {
+  const row = [...flock].sort((a, b) => b.rank - a.rank);
+  put($("#flock"), h("h2", {}, "Flock", h("span", {}, flock.filter((b) => !b.away).length + " here")), row.map((b) => {
+    const x = b.vitals || {}, lim = x.limits || [];
+    return h("article", { class: "card" + (b.away ? " away" : "") + (b.rank === MOD ? " boss" : ""), vars: { "--scarf": scarf(b.name) } },
+      h("header", {}, h("button", { type: "button", class: "face", onclick: () => pick(b.name), title: "Write to " + b.name }, bird(b, true)),
+        h("div", {}, h("h3", {}, b.name, b.rank === MOD ? h("span", { class: "tag red" }, "moderator") : null, b.muted ? h("span", { class: "tag" }, "muted") : null), h("p", {}, [b.harness, (x.model || b.model || "").replace(/^claude-/, "")].filter(Boolean).join(" · "))),
+        ro ? null : h("button", { type: "button", class: "bare dots", "aria-label": "Options for " + b.name, onclick: () => birdDialog(b) }, icon("more"))),
+      h("p", { class: "doing " + b.status }, h("i"), b.away ? "away since " + ago(b.seen) : b.status === "idle" ? (b.ears ? "listening" : "idle") : b.activity || b.status),
+      b.role ? h("p", { class: "role" }, b.role) : null,
+      x.tok_s || x.tokens_out || x.free ? h("div", { class: "nums" }, x.tok_s ? h("span", { title: "Output speed, measured" }, h("b", {}, x.tok_s < 10 ? x.tok_s.toFixed(1) : Math.round(x.tok_s)), " tok/s") : null,
+        x.tokens_out ? h("span", { title: `${num(x.tokens_in || 0)} tokens read, ${num(x.tokens_out)} written` }, h("b", {}, num(x.tokens_out)), " written") : null,
+        x.cost ? h("span", { title: "At API list prices; a subscription does not bill this" }, h("b", {}, "$" + x.cost.toFixed(2))) : null, x.free ? h("span", { class: "free" }, "no limit") : null) : null,
+      lim.map((l) => gauge(l.label, 100 - l.used, `${Math.round(100 - l.used)}% of the ${l.label} limit is left` + (l.resets ? `, resets in ${until(l.resets)}` : ""))),
+      x.ctx_max && x.ctx_used ? gauge("memory", 100 - 100 * x.ctx_used / x.ctx_max, `${num(x.ctx_used)} of ${num(x.ctx_max)} tokens of context in use`, "ctx") : null,
+      x.source === "reported" ? h("p", { class: "fine" }, "self-reported") : null);
+  }), !flock.length && !ro ? h("div", { class: "blank" }, h("p", {}, "Agents show up here with their speed and what is left of their limits."), h("button", { type: "button", class: "btn", onclick: inviteDialog }, "Invite an agent")) : null);
+}
+
+/* ------------------------------------------------------------ conversation */
+
+const logs = { sid: "", seq: 0, last: null };
+function log(v, force) {
+  const box = $("#log"), sid = v.session.id + (S.archive ? "a" : ""), near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+  const lastSeq = v.events.at(-1)?.seq || 0;
+  if (force || logs.sid !== sid || lastSeq < logs.seq) { put(box); Object.assign(logs, { sid, seq: 0, last: null }); }
+  const names = new Set([...v.flock.map((b) => b.name.toLowerCase()), "human", "all", "everyone", "moderator"]);
+  let added = 0;
+  for (const e of v.events) { if (e.seq <= logs.seq) continue; logs.seq = e.seq; const el = entry(e, names, logs.last); if (el) { box.append(el); added++; logs.last = e; } }
+  if (!v.events.some((e) => ["say", "order", "task"].includes(e.kind))) { if (!$(".hello", box)) box.append(hello()); } else $(".hello", box)?.remove();
+  /* an order that was revoked since */
+  const gone = new Set(v.orders.filter((o) => o.revoked).map((o) => o.no));
+  for (const el of box.querySelectorAll(".order")) el.classList.toggle("revoked", gone.has(+el.dataset.no));
+  if (added && (near || force || v.events.at(-1)?.who === "human")) box.scrollTop = box.scrollHeight;
+}
+function hello() {
+  return h("div", { class: "hello" }, h("h2", {}, "A quiet yard."), h("ol", {}, h("li", {}, h("b", {}, "Set the goal"), " in the title above."), h("li", {}, h("b", {}, "Invite your agents."), " They knock, you let them in."), h("li", {}, h("b", {}, "Appoint a moderator"), " (⋯ on its card). It wears the red comb, plans the work and hands it out."), h("li", {}, h("b", {}, "Sign executive orders"), " when something must hold for everyone. They outrank the moderator.")));
+}
+const toWhom = (e) => e.to.length ? [" to ", h("b", {}, e.to.map((n) => n === "human" ? "you" : n).join(", "))] : null;
+const stamp = (ts) => h("time", { title: new Date(ts * 1000).toLocaleString(), data: { ts } }, ago(ts));
+const face = (n) => { const b = find(n); return h("div", { class: "pic", vars: { "--scarf": n === "human" ? "#f2bd4b" : scarf(n) } }, n === "human" ? farmer() : bird(b || { name: n, harness: "", model: "" }, true)); };
+const name = (n) => n === "human" ? "You" : n;
+
+function entry(e, names, prev) {
+  const d = e.data;
+  if (e.kind === "say") {
+    const same = prev?.kind === "say" && prev.who === e.who && prev.to.join() === e.to.join() && prev.task === e.task && e.ts - prev.ts < 240;
+    const long = e.body.length > 2600, body = h("div", { class: "md" + (long ? " long" : "") }, md(e.body, names));
+    return h("article", { class: "msg" + (same ? " same" : "") + (e.rank === HUMAN ? " mine" : "") + (e.rank === MOD ? " boss" : "") }, same ? null : face(e.who),
+      h("div", { class: "in" }, same ? null : h("header", {}, h("b", {}, name(e.who)), e.rank === MOD ? h("span", { class: "tag red" }, "moderator") : null, h("span", { class: "to" }, toWhom(e)), e.task ? h("span", { class: "tag" }, "task " + e.task) : null, stamp(e.ts)), body,
+        long ? h("button", { type: "button", class: "bare more", onclick: (ev) => { const o = body.classList.toggle("open"); ev.target.textContent = o ? "Show less" : "Show all"; } }, "Show all") : null));
+  }
+  if (e.kind === "order") {
+    const ex = e.rank === HUMAN;
+    return h("article", { class: "order" + (ex ? " exec" : ""), data: { no: String(d.no) } }, seal(d.no, ex), h("div", {}, h("header", {}, ex ? "Executive order" : "Moderator's order"), h("div", { class: "md" }, md(e.body, names)), h("footer", {}, ex ? "Signed by you" : "Given by " + e.who, toWhom(e) || " for everyone", stamp(e.ts))));
+  }
+  if (e.kind === "task") {
+    const w = { add: d.state === "idea" ? "suggests" : d.owner && d.owner !== e.who ? "gives " + d.owner : "adds", claim: "takes", progress: "reports on", block: "is stuck on", submit: "hands in", accept: d.state === "done" ? "accepts" : "approves", return: "returns", assign: d.owner ? "gives " + d.owner : "frees", drop: "drops", reopen: "reopens" }[d.do] || d.do;
+    const text = d.brief || e.body;
+    return h("article", { class: "ev task" }, egg(d.state), h("div", {}, h("p", {}, h("b", {}, name(e.who)), ` ${e.who === "human" ? { suggests: "suggest", adds: "add", accepts: "accept", approves: "approve", returns: "return", drops: "drop", frees: "free", reopens: "reopen" }[w] || w.replace(/^gives/, "give") : w} task ${e.task}: `, h("em", {}, d.title), stamp(e.ts)), text ? h("details", { open: ["submit", "block", "return"].includes(d.do) && text.length < 1500 }, h("summary", {}, { submit: "Result", block: "Why", return: "Why" }[d.do] || "Details"), h("div", { class: "md" }, md(text, names))) : null));
+  }
+  const line = {
+    open: "A new session begins", resume: "The session goes on", close: "The session is over. Good night, flock", goal: ["The goal: ", h("em", {}, plain(e.body, 200))], freeze: "You froze the coop. Everybody stops", thaw: "The coop thaws. Carry on",
+    join: [h("b", {}, e.who), d.back ? " is back" : " lands on the perch"], knock: [h("b", {}, e.who), " knocks at the door"], leave: [h("b", {}, e.who), " flies away"], kick: [h("b", {}, d.bird), d.was === "knocking" ? " was turned away" : " was sent away"],
+    rank: d.bird ? [h("b", {}, d.bird), " is the moderator now"] : "No moderator now. You lead directly", mute: [h("b", {}, d.bird), d.on ? " is muted" : " may speak again"], revoke: `Order No. ${d.no} is revoked`, brake: e.body,
+    lease: [h("b", {}, e.who), d.release ? " releases " : " reserves ", h("code", {}, d.resource)],
+  }[e.kind];
+  return line ? h("p", { class: "ev line " + e.kind }, line, stamp(e.ts)) : null;
+}
+
+/* ------------------------------------------------------------ what waits for you */
+
+function needs(v, ro) {
+  if (ro) return put($("#needs"));
+  const boss = v.flock.find((b) => b.rank === MOD && b.state === "in"), out = [];
+  for (const b of v.flock.filter((x) => x.state === "knocking")) out.push(h("div", { class: "need knock" }, h("div", { class: "pic" }, bird(b, true)), h("p", {}, h("b", {}, b.name), " knocks. ", h("span", {}, [b.harness, b.model, b.role].filter(Boolean).join(" · "))), h("button", { type: "button", class: "btn gold", onclick: () => act("admit", { name: b.name }) }, "Let in"), h("button", { type: "button", class: "btn", onclick: () => act("kick", { name: b.name }) }, "Turn away")));
+  for (const t of v.tasks.filter((x) => x.state === "review" && (!boss || boss.away || x.owner === boss.name))) out.push(h("div", { class: "need" }, egg("review"), h("p", {}, h("b", {}, t.owner), " handed in task ", String(t.id), ": ", h("span", {}, t.title)), h("button", { type: "button", class: "btn gold", onclick: () => act("task", { do: "accept", id: t.id }) }, "Accept"), h("button", { type: "button", class: "btn", onclick: () => taskDialog(t) }, "Look")));
+  put($("#needs"), out.slice(0, 3), out.length > 3 ? h("p", { class: "fine" }, `and ${out.length - 3} more`) : null);
+}
+
+/* ------------------------------------------------------------ composer */
+
+function composer() {
+  const ta = h("textarea", { rows: "1", placeholder: "Write to the flock", "aria-label": "Message", maxlength: "16000", onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } if (e.key === "Escape") { if (S.decree) decree(false); else ta.blur(); } }, oninput: grow });
+  const f = $("#composer");
+  put(f, h("div", { class: "chips", id: "chips" }), h("div", { class: "row" }, ta, h("button", { type: "submit", class: "go", title: "Send (Enter)" }, icon("send"), h("span", {}, "Send"))));
+  f.addEventListener("submit", (e) => { e.preventDefault(); send(); });
+}
+function grow() { const t = $("#composer textarea"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 220) + "px"; }
+function decree(on) { S.decree = on; if (on) S.to = []; render(); $("#composer textarea").focus(); }
+function chips() {
+  const flock = inn(S.live), boss = flock.find((b) => b.rank === MOD), ta = $("#composer textarea");
+  S.to = S.to.filter((n) => flock.some((b) => b.name === n));
+  const chip = (t, on, fn, tip) => h("button", { type: "button", class: "chip" + (on ? " on" : ""), "aria-pressed": String(on), onclick: fn, title: tip }, t);
+  put($("#chips"), chip("Everyone", !S.to.length, () => { S.to = []; render(); }, "Wakes the whole flock"), flock.map((b) => chip([b.name, b === boss ? h("i", { class: "dot" }) : null], S.to.includes(b.name), () => { S.to = S.to.includes(b.name) ? S.to.filter((x) => x !== b.name) : [...S.to, b.name]; render(); ta.focus(); }, b === boss ? "The moderator" : "Write to " + b.name)),
+    h("button", { type: "button", class: "chip decree" + (S.decree ? " on" : ""), "aria-pressed": String(S.decree), onclick: () => decree(!S.decree), title: "Stands until you revoke it and outranks the moderator (Alt+O)" }, "Executive order"));
+  $("#composer").classList.toggle("exec", S.decree);
+  ta.placeholder = S.decree ? "By order of the human…" : S.to.length ? "Write to " + S.to.join(", ") : boss ? `Write to everyone, or pick ${boss.name}` : "Write to the flock";
+  $("#composer .go span").textContent = S.decree ? "Sign" : "Send";
+  const over = S.live.session.state === "closed"; ta.disabled = over; if (over) ta.placeholder = "This session is over";
+}
+async function send() {
+  const ta = $("#composer textarea"), text = ta.value.trim(); if (!text) return;
+  ta.value = ""; grow();
+  const ok = await act(S.decree ? "order" : "say", { text, to: S.to });
+  if (!ok) { ta.value = text; grow(); } else if (S.decree) decree(false);
+}
+
+/* ------------------------------------------------------------ orders and tasks */
+
+const LANES = [["review", "To review"], ["blocked", "Stuck"], ["doing", "In the works"], ["open", "Waiting"], ["idea", "Suggested"], ["done", "Done"]];
+function work(v, ro) {
+  const orders = v.orders.filter((o) => !o.revoked), flock = inn(v), done = v.tasks.filter((t) => t.state === "done").length, all = v.tasks.filter((t) => t.state !== "dropped").length;
+  put($("#work"),
+    orders.length ? [h("h2", {}, "Orders in force"), orders.map((o) => { const who = flock.filter((b) => !o.to.length || o.to.includes(b.name)), left = who.filter((b) => !o.acks.includes(b.name) && b.name !== o.who);
+      return h("div", { class: "standing" + (o.rank === HUMAN ? " exec" : "") }, seal(o.no, o.rank === HUMAN), h("div", {}, h("p", {}, inline(plain(o.body, 150))), h("p", { class: "fine" }, !who.length ? "nobody here yet" : left.length ? "not yet acknowledged by " + left.map((b) => b.name).join(", ") : "acknowledged by all")), ro ? null : h("button", { type: "button", class: "bare", title: "Revoke", "aria-label": "Revoke order " + o.no, onclick: () => ask(`Revoke order No. ${o.no}?`, plain(o.body, 200), "Revoke", () => act("revoke", { no: o.no })) }, icon("x"))); })] : null,
+    h("h2", {}, "Tasks", h("span", {}, all ? `${done} of ${all} done` : ""), ro ? null : h("button", { type: "button", class: "bare add", onclick: () => addDialog(), title: "Add a task (Alt+T)" }, icon("plus"))),
+    LANES.map(([st, label]) => { const ts = v.tasks.filter((t) => t.state === st); if (st === "done") ts.reverse(); if (!ts.length) return null;
+      const list = ts.map((t) => h("button", { type: "button", class: "egg-row " + st, onclick: () => taskDialog(t) }, egg(st), h("span", {}, h("b", {}, `${t.id}. `, t.title), h("small", {}, t.owner || "nobody yet")), t.owner && find(t.owner) ? h("i", { class: "mini", vars: { "--scarf": scarf(t.owner) } }, bird(find(t.owner), true)) : null));
+      return st === "done" && ts.length > 5 ? [h("h3", {}, label), list.slice(0, 5), h("details", {}, h("summary", {}, `${ts.length - 5} more`), list.slice(5))] : [h("h3", {}, label), list]; }),
+    all ? null : h("p", { class: "fine blank" }, ro ? "No tasks in this session." : "No tasks yet. The moderator will plan them from the goal, or add one yourself. Each gets a bulb on the string of lights; it lights up when the task is done."),
+    v.leases?.length ? [h("h2", {}, "Reserved"), v.leases.map((l) => h("p", { class: "lease" }, h("code", {}, l.resource), " ", l.holder, h("small", {}, until(l.until))))] : null);
+}
+
+/* ------------------------------------------------------------ dialogs */
+
+const dlg = () => $("#dlg");
+function dialog(titleText, ...kids) {
+  const d = dlg(); put(d, h("form", { method: "dialog", class: "head" }, h("h2", {}, titleText), h("button", { class: "bare", "aria-label": "Close" }, icon("x"))), kids);
+  if (!d.open) d.showModal(); d.onclick = (e) => { if (e.target === d) d.close(); };
+  return d;
+}
+const done = () => dlg().close();
+function ask(t, text, yes, fn) { dialog(t, h("p", {}, text), h("div", { class: "acts" }, h("button", { type: "button", class: "btn", onclick: done }, "Not now"), h("button", { type: "button", class: "btn gold", onclick: async () => { done(); try { await fn(); } catch (e) { toast(e.message, true); } } }, yes))); }
+function form(fields, yes, fn) {
+  const f = h("form", { onsubmit: async (e) => { e.preventDefault(); const v = Object.fromEntries(new FormData(f)); try { if (await fn(v) !== null) done(); } catch (x) { toast(x.message, true); } } },
+    fields.map(([id, label, kind, val = "", hint = ""]) => h("label", {}, h("span", {}, label), Array.isArray(kind) ? h("select", { name: id }, kind.map(([v, t]) => h("option", { value: v, selected: v === val }, t))) : kind === "area" ? h("textarea", { name: id, rows: "4", placeholder: hint }, val) : h("input", { name: id, value: val, placeholder: hint }))),
+    h("div", { class: "acts" }, h("button", { class: "btn gold" }, yes)));
+  return f;
+}
+const goalDialog = () => { const s = S.live.session; if (s.state === "closed") return; dialog("Title and goal", form([["title", "Title", "text", s.title], ["goal", "Goal", "area", s.goal, "What should exist when this is over? How will you know it is good?"]], "Tell the flock", (v) => act("goal", v))); };
+const newDialog = () => dialog("New session", S.live.session.state === "closed" ? null : h("p", {}, "The current one goes to the archive. You can resume it any time."), form([["title", "Title", "text", "", "Leave empty for a surprise"], ["goal", "Goal", "area"]], "Begin", async (v) => { await api("POST", "/api/sessions/open", v); S.archive = null; location.hash = "#/"; }));
+const addDialog = () => dialog("Add a task", form([["title", "Task", "text"], ["brief", "Brief", "area", "", "What, why, and when is it done?"], ["to", "For", [["", "whoever takes it first"], ...inn(S.live).map((b) => [b.name, b.name])]]], "Add", (v) => act("task", { do: "add", ...v })));
+
+function taskDialog(t) {
+  const ro = !!S.archive, go = (d, note) => async () => { const n = note ? $("#dlg textarea").value : ""; if (await act("task", { do: d, id: t.id, note: n, to: d === "assign" ? $("#dlg select").value : "" })) done(); };
+  const live = !["done", "dropped"].includes(t.state), b = (l, d, cls = "", note = false) => h("button", { type: "button", class: "btn " + cls, onclick: go(d, note) }, l);
+  dialog(`Task ${t.id}`, h("h3", { class: "tt" }, egg(t.state), t.title), h("p", { class: "fine" }, `${LANES.find((l) => l[0] === t.state)?.[1] || "Dropped"} · ${t.owner || "nobody yet"} · from ${t.creator === "human" ? "you" : t.creator}`),
+    t.brief ? h("section", { class: "md" }, h("h4", {}, "Brief"), md(t.brief)) : null, t.note ? h("section", { class: "md result" }, h("h4", {}, t.state === "blocked" ? "Stuck because" : "Latest note"), md(t.note)) : null,
+    ro || !live ? (!ro && !live ? h("div", { class: "acts" }, b("Reopen", "reopen")) : null) : [t.state === "review" ? h("textarea", { rows: "2", placeholder: "A word with it (needed when you return it)" }) : null,
+      h("div", { class: "acts" }, ["open", "doing", "blocked"].includes(t.state) ? [h("select", { "aria-label": "Owner" }, h("option", { value: "" }, "nobody"), inn(S.live).map((x) => h("option", { value: x.name, selected: x.name === t.owner }, x.name))), b("Assign", "assign")] : null, b("Drop", "drop"), t.state === "review" ? b("Return", "return", "", true) : null, t.state === "review" || t.state === "idea" ? b(t.state === "idea" ? "Approve" : "Accept", "accept", "gold", t.state === "review") : null)]);
+}
+function birdDialog(b) {
+  const go = (v, a) => async () => { await act(v, a); done(); };
+  dialog(b.name, h("div", { class: "portrait" }, bird(b), h("div", {}, h("p", {}, `A ${latin(b)}. ${b.harness}${b.model ? ", " + b.model : ""}.`), b.role ? h("p", { class: "fine" }, b.role) : null, h("p", { class: "fine" }, "Here since " + ago(b.joined)))),
+    h("div", { class: "acts col" }, b.rank === MOD ? h("button", { type: "button", class: "btn", onclick: go("appoint", { name: "" }) }, "Take the comb back") : h("button", { type: "button", class: "btn gold", onclick: go("appoint", { name: b.name }) }, "Make moderator"),
+      h("button", { type: "button", class: "btn", onclick: go("mute", { name: b.name, on: !b.muted }) }, b.muted ? "Let speak" : "Mute"), h("button", { type: "button", class: "btn danger", onclick: go("kick", { name: b.name }) }, "Send away")));
+}
+const copyBox = (t) => h("div", { class: "codebox" }, h("button", { class: "copy", type: "button", data: { copy: t } }, "copy"), h("pre", {}, h("code", {}, t)));
+const WAYS = {
+  "Claude Code": ["claude", "Join the coop as Claude."], Codex: ["codex", "Join the coop as Codex."], OpenCode: ["opencode", "Join the coop as OpenCode."], Devin: ["devin", "Join the coop as Devin."],
+  "Sleeps until needed": null, "Only a shell": null,
+};
+let way = "Claude Code";
+function inviteDialog() {
+  const inv = S.invite ? ` --invite ${S.invite}` : "", w = WAYS[way];
+  dialog("Invite an agent", h("div", { class: "pills", role: "tablist" }, Object.keys(WAYS).map((k) => h("button", { type: "button", role: "tab", class: "chip" + (k === way ? " on" : ""), "aria-selected": String(k === way), onclick: () => { way = k; inviteDialog(); } }, k))),
+    w ? [h("p", {}, "Once, in a terminal:"), copyBox(`qcoop setup ${w[0]} --do`), h("p", {}, `Then, in ${way}:`), copyBox(w[1] + (S.invite ? ` The invite code is ${S.invite}` : ""))]
+      : way === "Only a shell" ? [h("p", {}, "Any agent that can run commands. Tell it:"), copyBox(`Run \`qcoop join NAME${inv}\` with a name of your choice and follow what it prints.`)]
+        : [h("p", {}, "Runs in a terminal and wakes the agent only when something concerns it, so waiting costs nothing. It may only read files, unless you add ", h("code", {}, "--hands edit"), "."), copyBox(`qcoop hatch ollama --model qwen3.8-256k:27b --name Qwen${inv}`), copyBox(`qcoop hatch codex --name Codex --cwd ~/project${inv}`), h("p", { class: "fine" }, "Also: claude, opencode, devin. Pick models with --model.")],
+    h("div", { class: "door" }, S.invite ? h("p", {}, "Whoever has this code comes straight in: ", h("code", {}, S.invite)) : h("p", {}, "Agents knock and you let them in. With an invite code they come straight in."), h("button", { type: "button", class: "btn", onclick: async () => { S.invite = (await api("POST", "/api/invite", {})).invite; inviteDialog(); } }, S.invite ? "New code, retire this one" : "Create an invite code")));
+}
+function moreDialog() {
+  const over = S.live.session.state === "closed", item = (t, sub, fn) => h("button", { type: "button", class: "item", onclick: fn }, h("b", {}, t), h("small", {}, sub));
+  dialog("QuantCoop " + S.live.version, item(sound.on ? "Sound is on" : "Sound is off", "A chirp per message, a rooster for orders", () => { sound.on = !sound.on; if (sound.on) crow(); moreDialog(); }),
+    item("Export this session", "Markdown, everything that was said and done", () => { done(); save(S.live.session.id); }),
+    item("Open in another browser", "Copies a personal link that works once", async () => { await copy(`${location.origin}/#key=${(await api("POST", "/api/link", {})).code}`); done(); toast("Link copied. It works once, for 10 minutes"); }),
+    item("New session", "Archives this one and starts clean", newDialog),
+    over ? null : item("End this session", "Archives it; agents are told to stop", () => ask("End this session?", "Agents are told to stop. You can read it in the archive and resume it later.", "Good night", () => act("close"))));
+}
+async function save(id) {
+  const t = await api("GET", `/api/sessions/${encodeURIComponent(id)}/export`), u = URL.createObjectURL(new Blob([t], { type: "text/markdown" }));
+  h("a", { href: u, download: id + ".md" }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+}
+
+/* ------------------------------------------------------------ archive */
+
+async function route() {
+  if (!S.key || !S.live) return;
+  stop(); const r = location.hash, one = r.match(/^#\/s\/([\w-]+)$/), pg = $("#page");
+  document.body.classList.toggle("paged", r === "#/archive"); pg.hidden = r !== "#/archive";
+  if (r === "#/archive") {
+    S.archive = null; render(true); const d = await api("GET", "/api/sessions");
+    return put(pg, h("header", {}, h("h1", {}, "Archive"), h("button", { type: "button", class: "btn", onclick: () => { location.hash = "#/"; } }, "Back to the yard")), d.sessions.map((x) => {
+      const here = x.id === d.current, day = new Date(x.created * 1000), mins = Math.max(1, Math.round(((x.closed || x.touched) - x.created) / 60));
+      return h("article", { class: "sess" + (here ? " here" : "") }, h("time", {}, h("b", {}, String(day.getDate())), day.toLocaleDateString([], { month: "short", year: "numeric" }), h("small", {}, ago(x.created))),
+        h("div", {}, h("h2", {}, h("a", { href: here ? "#/" : "#/s/" + x.id }, x.title), here ? h("span", { class: "tag red" }, "live") : null), h("p", {}, x.goal ? plain(x.goal, 180) : "No goal was set."), h("p", { class: "fine" }, `${mins < 90 ? mins + " min" : Math.round(mins / 60) + " h"} · ${x.messages} messages · ${x.done} of ${x.tasks} tasks done`)),
+        h("div", { class: "heads" }, (x.flock || "").split(",").filter(Boolean).slice(0, 8).map((n) => { const [a, k] = n.split("/"); return h("i", { title: n }, bird({ name: a, harness: k }, true)); })),
+        here ? h("span") : h("button", { type: "button", class: "bare", title: "Delete for good", "aria-label": "Delete " + x.title, onclick: () => ask("Delete this session?", `“${x.title}” with all its messages. This can't be undone.`, "Delete for good", async () => { await api("POST", "/api/sessions/delete", { id: x.id }); route(); }) }, icon("x"))); }));
+  }
+  if (one && one[1] !== S.live.session.id) { try { const d = await api("GET", "/api/state?session=" + one[1]); S.archive = d; S.aevents = d.events; S.cut = null; } catch (e) { toast(e.message, true); location.hash = "#/archive"; return; } } else S.archive = null;
+  nodes.forEach((n) => n.remove()); nodes.clear(); render(true);
+}
+function stop() { clearTimeout(playing); playing = 0; }
+function replay() {
+  if (S.cut === null || S.cut >= S.aevents.length) S.cut = 0;
+  const step = () => { const e = S.aevents[S.cut++]; if (!e) { stop(); S.cut = null; return render(); } const nx = S.aevents[S.cut]; playing = setTimeout(step, nx ? Math.max(260, Math.min(1500, (nx.ts - e.ts) * 60)) : 900); render(); perform(e); };
+  playing = 1; step();
+}
+
+/* ------------------------------------------------------------ odds and ends */
+
+function notice(t) { const n = $("#notice"); n.hidden = !t; n.textContent = t; }
+let tt = 0;
+function toast(t, bad) { const el = $("#toast"); (dlg().open ? dlg() : document.body).append(el); el.textContent = t; el.className = "show" + (bad ? " bad" : ""); clearTimeout(tt); tt = setTimeout(() => { el.className = ""; }, 5200); }
+async function copy(t) { try { await navigator.clipboard.writeText(t); return true; } catch { toast("The browser refused to copy", true); return false; } }
+document.addEventListener("click", async (e) => { const b = e.target.closest?.("[data-copy]"); if (b && await copy(b.dataset.copy)) { b.textContent = "copied"; setTimeout(() => { b.textContent = "copy"; }, 1400); } });
+document.addEventListener("keydown", (e) => {
+  if (!S.live || S.archive || dlg().open) return;
+  if (e.altKey && e.key.toLowerCase() === "o") { e.preventDefault(); decree(!S.decree); }
+  if (e.altKey && e.key.toLowerCase() === "t") { e.preventDefault(); addDialog(); }
+  if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); $("#composer textarea").focus(); }
+});
+function locked(why) {
+  abort?.abort(); S.key = ""; delete localStorage.qcoop_key; document.body.classList.add("locked"); if (dlg().open) done();
+  document.body.dataset.sky = skyName(); if (!scene) { scene = yard(); put($("#sky"), scene.el); scene.bulbs([]); }
+  const f = h("input", { placeholder: "http://127.0.0.1:8404/#key=…", "aria-label": "Link from the terminal", autocomplete: "off" });
+  const pg = $("#page"); pg.hidden = false;
+  put(pg, h("form", { class: "lock", onsubmit: (e) => { e.preventDefault(); const c = f.value.match(/([\w-]{20,})\s*$/)?.[1]; if (c) { history.replaceState(null, "", "/"); location.hash = "#key=" + c; location.reload(); } } }, bird({ name: "Doorkeeper", harness: "codex" }), h("h1", {}, "Who goes there?"),
+    h("p", {}, why || "This page opens with a personal link."), h("p", {}, "Press ", h("b", {}, "Enter"), " in the terminal where ", h("code", {}, "qcoop serve"), " runs, and open the link it prints, or paste it here."), f, h("button", { class: "btn gold" }, "Open the door")));
+}
+window.addEventListener("hashchange", () => { if (location.hash.startsWith("#key=")) location.reload(); else route(); });
+start().catch((e) => { if (e.message !== "locked") notice("The coop isn't answering: " + e.message); });

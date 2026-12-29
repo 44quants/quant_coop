@@ -1,1 +1,38 @@
 <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0e1a21">
+<title>QuantCoop</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/style.css">
+<link rel="modulepreload" href="/dom.js"><link rel="modulepreload" href="/birds.js"><link rel="modulepreload" href="/scene.js"><link rel="modulepreload" href="/md.js">
+</head>
+<body>
+<header id="yard" aria-label="The coop">
+  <div id="sky"></div>
+  <div id="top">
+    <div id="who"></div>
+    <div id="controls"></div>
+  </div>
+  <div id="perch" role="list" aria-label="Flock"></div>
+</header>
+<div id="notice" role="status" hidden></div>
+<nav id="tabs" aria-label="Sections"></nav>
+<main id="main">
+  <aside id="flock" aria-label="Flock details"></aside>
+  <section id="talk" aria-label="Conversation">
+    <div id="log" tabindex="0" role="log"></div>
+    <div id="needs"></div>
+    <form id="composer" autocomplete="off"></form>
+  </section>
+  <aside id="work" aria-label="Orders and tasks"></aside>
+</main>
+<div id="page" hidden></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>The coop needs JavaScript. All of it comes from your own computer.</noscript>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
