@@ -30,7 +30,8 @@ from pathlib import Path
 
 HUMAN, MODERATOR, WORKER, SYSTEM = 3, 2, 1, 0
 RANKS = {HUMAN: "human", MODERATOR: "moderator", WORKER: "worker", SYSTEM: "coop"}
-AWAY_AFTER = 90              # seconds of silence before a bird counts as gone
+AWAY_AFTER = 90              # seconds of silence before a bird counts as away
+NAME_FREE = 30               # ... and before somebody else may use its name (a living one is heard every 20 s)
 BODY_MAX = 16_000
 FLOCK_MAX = 40
 RATE = (30, 60.0)            # a bird may act 30 times a minute
@@ -193,6 +194,9 @@ class Coop:
             self.close(FARMER)
         self.db.execute("UPDATE sessions SET state=?, closed=NULL WHERE id=?",
                         ("frozen" if s["state"] == "frozen" else "open", sid))
+        # nobody is here until heard from again
+        self.db.execute("UPDATE birds SET seen=min(seen, ?), status='idle', activity='' WHERE session=?",
+                        (self.now() - AWAY_AFTER - 1, sid))
         self._enter(sid)
         self._emit("resume", COOP)
         return self.session()
@@ -298,7 +302,7 @@ class Coop:
             raise Nope(403, "that invite is not valid (any more). Join without one and the human will be asked")
         now = self.now()
         old = self._one("SELECT * FROM birds WHERE session=? AND name=?", self.sid, name)
-        if old and old["state"] != "out" and (old["state"] == "knocking" or now - old["seen"] < AWAY_AFTER):
+        if old and old["state"] != "out" and (old["state"] == "knocking" or now - old["seen"] < NAME_FREE):
             raise Nope(409, f"{name} is already {'at the door' if old['state'] == 'knocking' else 'here'}; pick another name")
         count = self._one("SELECT count(*) n FROM birds WHERE session=? AND state!='out'", self.sid)["n"]
         if count >= FLOCK_MAX:

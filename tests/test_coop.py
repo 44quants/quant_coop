@@ -212,6 +212,7 @@ def test_archive_and_resume(tmp_path, clock):
     c2 = Coop(tmp_path / "c.db", clock)                   # the server was restarted
     c2.resume(s1)
     assert c2.who_is(t)[0].name == "A"                    # same key, same bird
+    assert c2.bird_view("A")["away"]                      # but asleep until heard from
     assert any(e["body"] == "remember me" for e in c2.events())
     c2.close(FARMER)
     refused(410, c2.knock, "B", "test")

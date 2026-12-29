@@ -313,7 +313,15 @@ class Runner:
         self.trouble = ""
 
     def run(self) -> None:
-        d = self.coop.knock(self.name, self.harness, self.brain.model, self.role, self.invite)
+        for left in range(8, -1, -1):
+            try:
+                d = self.coop.knock(self.name, self.harness, self.brain.model, self.role, self.invite)
+                break
+            except CoopError as e:           # maybe that is me, a moment ago
+                if e.status != 409 or not left:
+                    raise
+                self.say(f"{e.msg}. Waiting in case it is gone…")
+                time.sleep(5)
         self.name = d["name"]
         self.coop.vitals({"model": self.brain.model or None, "source": "measured",
                           "free": True if self.harness == "ollama" else None})
