@@ -398,14 +398,18 @@ const LANES = [["review", "To review"], ["blocked", "Stuck"], ["doing", "In prog
 function work(v, ro) {
   const orders = v.orders.filter((o) => !o.revoked), crew = inn(v), done = v.tasks.filter((t) => t.state === "done").length, all = v.tasks.filter((t) => t.state !== "dropped").length;
   const talk = v.events.filter((e) => ["say", "order", "task", "goal"].includes(e.kind)), t0 = v.events[0]?.ts, t1 = talk.at(-1)?.ts, said = talk.filter((e) => e.kind === "say").length;
+  /* a redraw must not shut what you have just opened */
+  const box = $("#work"), wide = (c) => !!box.querySelector(`details.${c}[open]`);
+  const gone = v.tasks.filter((t) => t.state === "dropped"), job = (t) => h("button", { type: "button", class: "job " + t.state, onclick: () => taskDialog(t) }, icon11(t.state), h("span", {}, h("b", {}, `${t.id}. `, t.title), h("small", {}, t.owner || "nobody yet")));
   const row = (k, x) => h("div", {}, h("dt", {}, k), h("dd", {}, x)), own = v.session.id === S.live.session.id;
-  put($("#work"),
+  put(box,
     orders.length ? [h("h2", {}, "Orders in force"), orders.map((o) => { const who = crew.filter((b) => !o.to.length || o.to.includes(b.name)), left = who.filter((b) => !o.acks.includes(b.name) && b.name !== o.who);
       return h("div", { class: "standing" + (o.rank === HUMAN ? " exec" : "") }, badge(o.no, o.rank === HUMAN, 36), h("div", {}, h("p", {}, plain(o.body, 150)), h("p", { class: "fine" }, !who.length ? "nobody here yet" : left.length ? "not yet acknowledged by " + (left.length > 4 ? left.length + " agents" : left.map((b) => b.name).join(", ")) : "acknowledged by all")), ro ? null : h("button", { type: "button", class: "bare", title: "Revoke this order", "aria-label": "Revoke order " + o.no, onclick: () => ask(`Revoke order No. ${o.no}?`, plain(o.body, 200), "Revoke", () => act("revoke", { no: o.no })) }, icon("x"))); })] : null,
     h("h2", {}, "Tasks", h("span", {}, all ? `${done} of ${all} done` : ""), ro || v.session.state === "closed" ? null : h("button", { type: "button", class: "bare add", onclick: () => addDialog(), "aria-label": "Add a task", title: "Add a task\nkeys\tAlt+T" }, icon("plus"))),
     LANES.map(([st, label]) => { const ts = v.tasks.filter((t) => t.state === st); if (st === "done") ts.reverse(); if (!ts.length) return null;
-      const list = ts.map((t) => h("button", { type: "button", class: "job " + st, onclick: () => taskDialog(t) }, icon11(st), h("span", {}, h("b", {}, `${t.id}. `, t.title), h("small", {}, t.owner || "nobody yet"))));
-      return st === "done" && ts.length > 5 ? [h("h3", {}, label), list.slice(0, 5), h("details", {}, h("summary", {}, `${ts.length - 5} more`), list.slice(5))] : [h("h3", {}, label), list]; }),
+      const list = ts.map(job);
+      return st === "done" && ts.length > 5 ? [h("h3", {}, label), list.slice(0, 5), h("details", { class: "older", open: wide("older") }, h("summary", {}, `${ts.length - 5} more`), list.slice(5))] : [h("h3", {}, label), list]; }),
+    gone.length ? h("details", { class: "gone", open: wide("gone") }, h("summary", { title: "Dropped\nTasks that are no longer needed. Their numbers are not used again." }, `${gone.length} dropped`), gone.map(job)) : null,
     all ? null : h("p", { class: "fine blank" }, ro ? "No tasks in this session." : "No tasks yet. The moderator will plan them from the goal, or add one yourself. Each one is a tower on the horizon; it lights up when the task is done."),
     v.leases?.length ? [h("h2", {}, "Reserved"), v.leases.map((l) => h("p", { class: "lease" }, h("code", {}, l.resource), " ", l.holder, h("small", {}, until(l.until))))] : null,
     t1 && S.cut === null && v.events.length < ALL ? [h("h2", {}, "Session"), h("dl", {}, row("Date", date(t0, { day: "numeric", month: "short", year: "numeric" })), row("Time", `${ago(t0)} to ${ago(t1)}`), row("Lasted", lasted(t1 - t0)), row("Messages", said), v.orders.length ? row("Orders", v.orders.length) : null),
