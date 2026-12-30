@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The Grid as an MCP server over stdio: `qcoop mcp`.
 
 Each harness starts its own copy, so the robot's key lives in that process and

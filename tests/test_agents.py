@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The agent's side: slash commands, the MCP server, measured numbers."""
 import io
 import json

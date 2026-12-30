@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Talking to the Grid. Standard library only, so it starts in a blink.
 
 There is no setting for a host name: the address is always 127.0.0.1, so no

@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """qcoop — a Grid for all your agents.
 
   qcoop serve                 bring the Grid online: a new session, the page opens by itself

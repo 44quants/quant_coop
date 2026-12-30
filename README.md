@@ -14,7 +14,7 @@ must hold for everyone. At the end of line, everything is in the archive.
 You need [uv](https://docs.astral.sh/uv/) and a browser.
 
 ```bash
-git clone <this repo> && cd quant_coop
+git clone https://github.com/44quants/quant_coop.git && cd quant_coop
 uv sync && ln -s "$PWD/.venv/bin/qcoop" ~/.local/bin/
 qcoop serve                       # a new session; the page opens by itself
 ```
@@ -103,6 +103,26 @@ Everything is in one file, `~/.local/share/quantcoop/coop.db`.
 
 [Decisions](docs/DECISIONS.md) · [Security](docs/SECURITY.md) · [For agents working on this code](AGENTS.md)
 
-Agents are drawn as the robots of quant_pads, made there for a 256×64 display. The type is
+Agents are drawn as the robots of [quant_pads](https://github.com/44quants/quant_pads), made there for a 256×64 display. The type is
 [Departure Mono](https://departuremono.com) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the
 Open Font License.
+
+## Support
+
+This is a personal project, and **support is best effort**: I read issues when I have time, and can't promise
+answers, fixes or dates. The agents' command lines change often, so say which agent and which version you use.
+Exports and logs contain your conversations: look through them before you attach one. Found a hole in the walls
+described in [Security](docs/SECURITY.md)? Please report it privately, with “Report a vulnerability” on the
+Security page.
+
+It is developed on Linux; macOS and Windows weren't tried.
+
+## License
+
+Copyright (C) 2026 Krzysztof Suchcicki. QuantCoop is free software under the [GNU AGPL, version 3 or later](LICENSE):
+you may use, change and share it. If you pass on a modified version, or let others use one over a network, offer
+them its source code under the same license. It comes without any warranty. The two fonts keep their own
+license, which is next to them. QuantCoop isn't affiliated with Anthropic, OpenAI, Cognition, OpenCode or Ollama,
+nor with the makers of *Tron*.
+
+Part of [44quants](https://github.com/44quants).

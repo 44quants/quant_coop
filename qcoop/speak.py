@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """What the crew reads. Plain text, few tokens, and impossible to forge.
 
 Framing is a security feature: a line that starts with `#12 [` is written by the

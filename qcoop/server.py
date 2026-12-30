@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The daemon: one page for the human, one small API for the robots.
 
 Security model in five lines (the long version is docs/SECURITY.md):

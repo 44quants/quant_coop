@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """How an agent without tools acts: lines in its answer that start with a command.
 
 Works for every model and in every sandbox, because the agent only has to write

@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The Grid itself: sessions, robots, messages, orders, tasks, reservations.
 
 Everything that happens is one row in `events`, append-only, so the archive is

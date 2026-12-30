@@ -478,7 +478,7 @@ function inviteDialog() {
 function moreDialog() {
   const over = S.live.session.state === "closed", item = (ic, t, sub, fn, side = null) => h("button", { type: "button", class: "item", onclick: fn }, icon(ic), h("span", {}, h("b", {}, t), h("small", {}, sub)), side);
   const key = (k, t) => h("span", {}, h("kbd", {}, k), " " + t), s = S.live.session;
-  dialog("QuantCoop " + S.live.version, item("sound", "Sound", "A few notes per agent, the portal for orders", () => { sound.on = !sound.on; if (sound.on) portal(); moreDialog(); }, h("i", { class: "switch" + (sound.on ? " on" : "") }, sound.on ? "on" : "off")),
+  dialog("QuantCoop " + S.live.version, h("p", { class: "dim" }, h("a", { href: "https://github.com/44quants/quant_coop", target: "_blank", rel: "noopener noreferrer" }, "Source code"), " · free software under the AGPL"), item("sound", "Sound", "A few notes per agent, the portal for orders", () => { sound.on = !sound.on; if (sound.on) portal(); moreDialog(); }, h("i", { class: "switch" + (sound.on ? " on" : "") }, sound.on ? "on" : "off")),
     item("replay", "Replay this session", "Watch it again, from the first message", () => { done(); location.hash = "#/replay"; }),
     item("copy", "Export to read", filename(s), () => { done(); save(s); }),
     item("copy", "Export for scripts", `${filename(s, "jsonl")}, one event per line`, () => { done(); save(s, "jsonl"); }),

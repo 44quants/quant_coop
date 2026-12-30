@@ -61,4 +61,4 @@ Don't set `XDG_DATA_HOME` for rezzed agents: Devin and OpenCode keep their login
   for Codex every empty wait is a turn. `guide.js` tells the human how to wake them or bring them back.
 - Background processes started by a script ignore SIGINT, so runners also handle SIGTERM.
 
-Commit finished, tested changes to the default branch.
+Run all checks before a commit. One change per commit, and say why in the message.

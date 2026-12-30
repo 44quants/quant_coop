@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Measured numbers about an agent, read from the files its own tool keeps.
 
 A language model does not know its speed, its context or how much of the

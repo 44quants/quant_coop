@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Krzysztof Suchcicki
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """`qcoop rez`: a robot that costs nothing while it waits.
 
 The runner listens; the agent runs only when something concerns it. That is what
