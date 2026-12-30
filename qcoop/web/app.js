@@ -247,7 +247,8 @@ function cards(crew, v, ro) {
         said && !away ? h("span", { title: many(said, "message") + " in this session" + (jobs ? `, ${many(jobs, "task")} done` : "") }, h("b", {}, said), said === 1 ? " message" : " messages") : null,
         x.cost ? h("span", { title: "At API list prices; a subscription does not bill this" }, h("b", {}, "$" + x.cost.toFixed(2))) : null, x.free ? h("span", { class: "free" }, "no limit") : null) : null,
       x.note && !ro ? h("p", { class: "fine" }, x.note) : null,
-      deaf(b) && !ro ? h("p", { class: "fine", title: "Not listening\nIts program is running, but the agent itself hasn't called. It reads messages when it next does; write to it in its own window to wake it." }, "hasn't looked in since " + ago(b.heard)) : null,
+      deaf(b) && !ro ? b.status === "working" ? h("p", { class: "fine", title: "Busy\nDeep in its task. It reads messages when it next looks in; for something urgent, write to it in its own window." }, "last looked in at " + ago(b.heard))
+        : h("p", { class: "fine", title: "Not listening\nIts program is running, but the agent itself hasn't called. It reads messages when it next does; write to it in its own window to wake it." }, "hasn't looked in since " + ago(b.heard)) : null,
       lim.map((l) => l.resets && l.resets <= now() && !ro ? h("p", { class: "fine" }, `${l.label} limit has reset`) : gauge(l.label, 100 - l.used, `${l.label === "week" ? "Weekly" : l.label} limit\nleft\t${Math.round(100 - l.used)}%` + (l.resets ? `\nresets in\t${until(l.resets)}` : "") + (x.limits_at ? `\nmeasured\t${ago(x.limits_at)}` : ""))),
       x.ctx_max && x.ctx_used && !ro ? gauge("context", 100 - 100 * x.ctx_used / x.ctx_max, `Context\nin use\t${num(x.ctx_used)} tokens\nof\t${num(x.ctx_max)}\nWhat the agent can keep in mind at once`, "ctx") : null,
       x.source === "reported" ? h("p", { class: "fine" }, "self-reported") : null);

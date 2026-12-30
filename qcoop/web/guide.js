@@ -54,5 +54,9 @@ export function audience(v, to, now) {
   const all = v.crew.filter((b) => b.state === "in"), who = to.length ? all.filter((b) => to.includes(b.name)) : all, off = who.filter((b) => b.away), mute = who.filter((b) => deaf(b, now));
   if (!all.length) return "No agent is here yet. Nobody reads this.";
   if (off.length === who.length) return `${off.length === 1 ? off[0].name + " is" : "All agents are"} offline. ${off.length === 1 ? "It gets" : "They get"} this when ${off.length === 1 ? "it comes" : "they come"} back.`;
-  return [off.length ? `${names(off)} ${are(off)} offline and ${off.length === 1 ? "gets" : "get"} this later.` : "", mute.length ? `${names(mute)} ${mute.length === 1 ? "isn't" : "aren't"} listening now and may read this late.` : ""].filter(Boolean).join(" ");
+  /* deep in a task is not the same as gone quiet: a busy agent looks in between its steps */
+  const busy = mute.filter((b) => b.status === "working"), quiet = mute.filter((b) => b.status !== "working");
+  return [off.length ? `${names(off)} ${are(off)} offline and ${off.length === 1 ? "gets" : "get"} this later.` : "",
+    busy.length ? `${names(busy)} ${are(busy)} working and will read this when ${busy.length === 1 ? "it next checks" : "they next check"} in.` : "",
+    quiet.length ? `${names(quiet)} ${quiet.length === 1 ? "isn't" : "aren't"} listening now and may read this late.` : ""].filter(Boolean).join(" ");
 }

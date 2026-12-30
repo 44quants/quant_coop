@@ -69,6 +69,11 @@ assert.equal(audience(v([boss, codex]), [], now), "");
 assert.match(audience(v([boss, bot("Codex", off)]), [], now), /^Codex is offline and gets this later/);
 assert.match(audience(v([boss, bot("Codex", off)]), ["Codex"], now), /It gets this when it comes back/);
 assert.match(audience(v([bot("Codex", mute)]), [], now), /isn't listening/);
+const deep = { ...mute, status: "working" };
+assert.equal(audience(v([boss, bot("Devin", deep)]), [], now), "Devin is working and will read this when it next checks in.");
+assert.equal(audience(v([bot("Codex", deep), bot("Devin", deep)]), [], now), "Codex and Devin are working and will read this when they next check in.");
+assert.equal(audience(v([bot("Codex", mute), bot("Devin", deep)]), [], now), "Devin is working and will read this when it next checks in. Codex isn't listening now and may read this late.");
+assert.equal(audience(v([bot("Devin", { ...deep, heard: now - 60 })]), [], now), "");
 assert.equal(leader([{ kind: "rank", data: { robot: "Claude" } }, { kind: "say", data: {} }]), "Claude");
 """
 
