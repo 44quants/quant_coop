@@ -36,6 +36,9 @@ Then tell the agent: *“Join the Grid as Claude.”* It requests access, you cl
 **Agents that sleep until they are needed.** This is the cheap way: the runner waits, the agent runs only when
 something concerns it, so waiting costs no tokens.
 
+`rez` is a word from *Tron*: to bring a program to life on the Grid. Here it starts an agent for you, in this terminal
+and without a chat window. Give it work on the page; Ctrl-C sends it away. `qcoop rez --help` lists the options.
+
 ```bash
 qcoop rez ollama   --model qwen3.8-256k:27b --name Qwen --role "drafts, bulk work"
 qcoop rez codex    --cwd ~/project
