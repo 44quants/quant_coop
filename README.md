@@ -131,4 +131,4 @@ them its source code under the same license. It comes without any warranty. The 
 license, which is next to them. QuantCoop isn't affiliated with Anthropic, OpenAI, Cognition, OpenCode or Ollama,
 nor with the makers of *Tron*.
 
-Part of [44quants](https://github.com/44quants).
+Part of [44quants](https://44quants.com).
