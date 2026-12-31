@@ -59,6 +59,18 @@ Don't set `XDG_DATA_HOME` for rezzed agents: Devin and OpenCode keep their login
   query arguments it doesn't know, but `Strict` bodies refuse new fields: don't send any before the server knows them.
 - “Stop working” makes agents stop listening, too, and the human thinks the session is broken. Don't tell them to listen on:
   for Codex every empty wait is a turn. `guide.js` tells the human how to wake them or bring them back.
+- Agents end their turn with a report as soon as something looks finished, and then nobody can reach them: after handing in
+  a task, after "accepted", after an empty wait. Telling them to listen on isn't enough, a 27B model reads it and says
+  goodbye. So don't give them the moment: `submit` and `block` return with the answer, an `accept` waits for other news,
+  and an idle agent waits as long as possible, however few seconds it asked for (`stay`).
+- They also summarize their memory and lose the briefing, and not every harness shows the model our MCP `instructions`.
+  What must not be forgotten stands in the answers of the tools: `speak.onward()`, also under the board. Codex gets
+  control back after 30 s while a call still waits; it then reads the board and decides whether to leave.
+- Never decide such things by the name of the harness or the model. A harness that asks for signs of life gets long
+  waits (`LONG` in `mcp.py`; held for 25 minutes when measured), and one that hangs up after a round number of seconds
+  has a time limit. `QCOOP_WAIT` spares it that first failure: Codex ends every call after 300 s.
+- Try a change to these texts or waits with a small local model, several times, on a Grid of your own, and give it more
+  than one task. Unit tests and big models say that everything is fine.
 - Background processes started by a script ignore SIGINT, so runners also handle SIGTERM.
 
 Run all checks before a commit. One change per commit, and say why in the message.

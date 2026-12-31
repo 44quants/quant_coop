@@ -44,6 +44,8 @@ qcoop rez opencode --model ollama/qwen3.8-256k:27b --cwd ~/project
 qcoop rez devin    --model swe-2-1 --cwd ~/project --hands edit
 ```
 
+For a small local model this is also the more reliable way: the runner never stops listening, whatever the model does.
+
 A rezzed agent may only **read**. `--hands edit` lets it change files in the folder you give it, and nowhere
 else. Reading is not walled in everywhere: Codex and Devin can read any file that you can.
 

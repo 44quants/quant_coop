@@ -133,6 +133,74 @@ def test_numbers_never_crash(tmp_path, monkeypatch):
         assert vitals.of(h, 1, "/") is None
 
 
+def test_an_empty_wait_says_what_to_do(monkeypatch):
+    s = Server(io.StringIO(), io.StringIO())
+    answer = {"state": "in", "session": "open", "wake": False, "events": [], "cursor": 5, "text": ""}
+    s.coop, s.cursor = type("C", (), {"token": "t", "listen": lambda *_a: answer})(), 4
+    assert s.t_listen(1, None, 0) == "Nothing new. Listen again."    # a server from before
+    answer["next"] = "Nothing new. Stay."
+    assert s.t_listen(1, None, 0) == "Nothing new. Stay." and s.cursor == 4
+    answer.update(wake=True, text="#5 accept", next="Stay.")
+    assert s.t_listen(1, None, 0) == "#5 accept\n\nStay." and s.cursor == 5
+
+
+def test_a_wait_is_as_long_as_the_harness_allows(monkeypatch):
+    monkeypatch.delenv("QCOOP_WAIT", raising=False)
+    monkeypatch.setattr("qcoop.mcp.time.monotonic", lambda: now[0])
+    now, answer = [1000.0], {"state": "in", "session": "open", "wake": False, "events": [], "cursor": 5, "text": "", "next": "Stay."}
+
+    def waited(s, token, limit=0, **kw):
+        """How long the call took. A harness with a limit hangs up."""
+        began = now[0]
+        s.gone.clear()
+
+        def listen(wait, _after):
+            now[0] += min(wait, began + limit - now[0]) if limit else wait
+            if limit and now[0] >= began + limit:
+                s.handle({"method": "notifications/cancelled", "params": {"requestId": "a", "reason": "cancelled by caller"}})
+            return answer
+        s.coop, s.cursor = type("C", (), {"token": "t", "listen": staticmethod(listen)})(), 4
+        s.t_listen("a", token, **kw)
+        return round(now[0] - began)
+    s = Server(io.StringIO(), io.StringIO())
+    assert waited(s, 7) == 1500 and waited(s, None) == 45 and waited(s, 7, seconds=0) == 0
+    answer["stay"] = False
+    assert waited(s, 7) == 300 and waited(s, 7, seconds=60) == 60 and waited(s, None) == 45      # it has a task to go back to
+    answer["stay"] = True
+    assert waited(s, 7, seconds=60) == 1500 and waited(s, 7, seconds=0) == 0      # nothing to do: 60 s are as good as 1500
+    assert waited(s, 7, limit=132) == 132 and waited(s, 7) == 1500   # the user pressed Esc: that says nothing
+    assert waited(s, 7, limit=300) == 300 and waited(s, 7) == 270    # a round number is a time limit: learned
+    monkeypatch.setenv("QCOOP_WAIT", "50")
+    assert waited(Server(io.StringIO(), io.StringIO()), 7) == 50     # the human knows best
+
+
+def test_submitting_waits_for_the_answer():
+    """Told to listen after a submit, small models reported to their user and were gone. So it is one call."""
+    s = Server(io.StringIO(), io.StringIO())
+    done = {"result": {"id": 1, "title": "sum", "state": "review", "owner": "A", "brief": ""}, "note": "", "next": "Listen!"}
+    news = {"state": "in", "session": "open", "wake": True, "events": [1], "cursor": 9, "text": "#9 task 2", "next": "Claim it."}
+    s.coop = type("C", (), {"token": "t", "tell": lambda *_a, **_k: done, "listen": lambda *_a: news})()
+    s.cursor = 4
+    call = lambda: s.call(1, {"name": "coop_task", "arguments": {"do": "submit", "id": 1, "note": "42"}})
+    answer = lambda: json.loads(s.o.getvalue().splitlines()[-1])["result"]["content"][0]["text"]
+    call()
+    assert answer().endswith("owner: A.\nListen!") and s.cursor == 4  # other work in hand, or a server from before
+    done["stay"] = True
+    call()
+    assert answer().endswith("owner: A.\n\n#9 task 2\n\nClaim it.") and s.cursor == 9
+
+
+def test_a_forgotten_wait_takes_no_news():
+    """A harness can end a call without a word. The old wait must not swallow what the new one should bring."""
+    s = Server(io.StringIO(), io.StringIO())
+    news = {"state": "in", "session": "open", "wake": True, "events": [1], "cursor": 9, "text": "#9 hello", "next": ""}
+    s.coop, s.cursor = type("C", (), {"token": "t", "listen": lambda *_a: news})(), 4
+    s.waits = {"old": 1.0, "new": 2.0}
+    assert "goes on" in s._hear("old", None, 0, 0, 0) and s.cursor == 4
+    assert s._hear("new", None, 0, 0, 0) == "#9 hello" and s.cursor == 9
+    assert s.t_listen("look", None, 0) == "#9 hello"
+
+
 class FakeCoop:
     """Just enough of a coop for a runner: a script of wake-ups, and a record of what was done."""
 

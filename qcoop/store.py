@@ -34,6 +34,7 @@ HUMAN, MODERATOR, WORKER, SYSTEM = 3, 2, 1, 0
 RANKS = {HUMAN: "human", MODERATOR: "moderator", WORKER: "worker", SYSTEM: "coop"}
 AWAY_AFTER = 90              # seconds of silence before a robot counts as away
 DEAF_AFTER = 300             # ... and before we say that the agent itself hasn't looked in
+LEFT_AFTER = 60              # ... or that an agent without work, which should be listening, ended its turn
 NAME_FREE = 30               # ... and before somebody else may use its name (a living one is heard every 20 s)
 BODY_MAX = 16_000
 CREW_MAX = 40
@@ -325,7 +326,8 @@ class Coop:
             raise Nope(403, "that invite is not valid (any more). Join without one and the human will be asked")
         now = self.now()
         old = self._one("SELECT * FROM robots WHERE session=? AND name=?", self.sid, name)
-        if old and old["state"] != "out" and (old["state"] == "knocking" or now - old["seen"] < NAME_FREE):
+        early = old and old["state"] == "knocking" and good       # knocked without its invite, and found it
+        if old and old["state"] != "out" and not early and (old["state"] == "knocking" or now - old["seen"] < NAME_FREE):
             raise Nope(409, f"{name} is already {'at the door' if old['state'] == 'knocking' else 'here'}; pick another name")
         count = self._one("SELECT count(*) n FROM robots WHERE session=? AND state!='out'", self.sid)["n"]
         if count >= CREW_MAX:
@@ -368,13 +370,20 @@ class Coop:
         """The agent itself called. One that ran out of its limit still has a living process."""
         self._heard[bid] = self.now()
 
-    def deaf(self, names) -> dict[str, float]:
-        """Which of these won't read a message soon: name -> seconds since the agent last called."""
+    def free(self, name: str) -> bool:
+        """Has this agent nothing in hand? Then all it can do is wait. Its work may still be in review."""
+        return self.session()["state"] == "open" and not self._one(
+            "SELECT 1 x FROM tasks WHERE session=? AND owner=? AND state IN('open','doing')", self.sid, name)
+
+    def deaf(self, names) -> dict[str, tuple[float, bool]]:
+        """Which of these won't read a message soon: name -> (seconds since the agent last called, is it without work)."""
         out = {}
         for n in names:
             b = self.robot_view(n)
-            if b and b["state"] == "in" and not b["ears"] and b["heard"] and self.now() - b["heard"] > DEAF_AFTER:
-                out[b["name"]] = self.now() - b["heard"]
+            if b and b["state"] == "in" and not b["ears"] and b["heard"]:
+                quiet, free = self.now() - b["heard"], b["status"] in ("idle", "blocked")
+                if quiet > (LEFT_AFTER if free else DEAF_AFTER):
+                    out[b["name"]] = quiet, free
         return out
 
     def admit(self, who: Actor, name: str) -> dict:
@@ -764,8 +773,8 @@ class Coop:
         if k in ("mute", "kick"):
             return d.get("robot") == name, False
         if k == "task":
-            if d["owner"] == name:
-                return True, d["do"] in ("add", "assign", "return", "reopen", "accept", "drop")
+            if d["owner"] == name:            # "accepted" waits for other news: agents take it for the end and leave
+                return True, d["do"] in ("add", "assign", "return", "reopen", "drop")
             if boss:
                 return True, d["do"] in ("submit", "block") or d["state"] == "idea"
             if d["creator"] == name:

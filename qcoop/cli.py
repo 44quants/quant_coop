@@ -142,7 +142,7 @@ def setups() -> dict[str, tuple[list[str], str]]:
     me = exe()
     return {
         "claude": (["claude", "mcp", "add", "--scope", "user", "coop", "--", me, "mcp"], ""),
-        "codex": (["codex", "mcp", "add", "coop", "--env", "QCOOP_WAIT=50", "--", me, "mcp"], ""),
+        "codex": (["codex", "mcp", "add", "coop", "--env", "QCOOP_WAIT=280", "--", me, "mcp"], ""),     # it ends a call after 300 s
         "opencode": (["opencode", "mcp", "add", "--global", "coop", "--", me, "mcp"], ""),
         "devin": (["devin", "mcp", "add", "--scope", "user", "coop", "--", me, "mcp"], ""),
     }
@@ -190,8 +190,8 @@ def _keep(name: str, token: str, cursor: int | None) -> None:
 
 
 HOW_SHELL = ("HOW TO STAY IN TOUCH\n`qcoop listen {n}` blocks until something concerns you (run it in the background if you can, "
-             "it exits with the news). `qcoop say {n} TO -` reads the text from stdin. `qcoop task {n} claim|submit|block ID "
-             "--note TEXT`, `qcoop board {n}`, `qcoop ack {n} NO`.")
+             "it exits with the news). Do it whenever you have nothing left to do, also after you submit a task. "
+             "`qcoop say {n} TO -` reads the text from stdin. `qcoop task {n} claim|submit|block ID --note TEXT`, `qcoop board {n}`, `qcoop ack {n} NO`.")
 
 
 def join(a) -> int:
@@ -217,6 +217,12 @@ def join(a) -> int:
     return 0
 
 
+def in_shell(text: str, name: str) -> str:
+    """The Grid's advice names the tools; here they are commands."""
+    return (text.replace("coop_listen(seconds=0)", f"`qcoop listen {name} --seconds 0`")
+            .replace("call coop_listen", f"run `qcoop listen {name}`"))
+
+
 def listen(a) -> int:
     c, d = _robot(a.name)
     cur, end = d.get("cursor"), time.time() + a.seconds
@@ -229,7 +235,7 @@ def listen(a) -> int:
             return 0
         if r["wake"] or time.time() >= end:
             _keep(a.name, c.token, r["cursor"] if r["state"] == "in" else None)
-            print(r["text"] or "nothing new")
+            print("\n\n".join(x for x in (r["text"], in_shell(r.get("next", ""), a.name)) if x) or "nothing new")
             return 0
 
 
@@ -238,11 +244,11 @@ def verb(a) -> int:
     asides: list[str] = []
 
     def do(v: str, **args) -> dict:
-        res, note = c.tell(v, d.get("cursor"), **args)
-        asides.append(note.replace("coop_listen(seconds=0)", f"`qcoop listen {a.name} --seconds 0`"))
-        return res
+        r = c.tell(v, d.get("cursor"), **args)
+        asides.extend(in_shell(r.get(k) or "", a.name) for k in ("note", "next"))
+        return r["result"]
     if a.cmd == "board":
-        print(c.board())
+        print(in_shell(c.board(), a.name))
         return 0
     if a.cmd == "say":
         do("say", text=sys.stdin.read() if a.text == "-" else a.text, to=a.to, task=a.task)

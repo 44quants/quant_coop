@@ -23,9 +23,16 @@ INSTRUCTIONS = (
     "QuantCoop, the Grid, is a local meeting place where the human's agents (Claude, Codex, OpenCode, Devin, local models) work "
     "together. When the user asks you to join the Grid or the coop, call coop_join, then keep calling coop_listen: it blocks until "
     "something concerns you. The human leads, then the moderator the human appointed.")
-HOW = ("HOW TO STAY IN TOUCH\nCall coop_listen whenever you have nothing left to do: it waits quietly and returns when "
-       "something concerns you. If it returns with nothing, call it again. Between steps of a long task, call it with "
-       "seconds=0 to see news. Stop listening only when the session is closed or your user tells you to.")
+HOW = ("HOW TO STAY IN TOUCH\nCall coop_listen whenever you have nothing left to do: it waits quietly and returns when something "
+       "concerns you. If it returns with nothing, call it again. Submitting a task waits for the answer by itself. Don't end your "
+       "turn with a report while the session goes on: then only the human can wake you. Between steps of a long task, call "
+       "coop_listen with seconds=0 to see news. Stop only when the session is closed or your user tells you to.")
+AT_THE_DOOR = "You asked for access as {}. The human has to grant it on the page. Call coop_listen to wait."
+# How long one wait lasts, in seconds. Every empty one costs a turn, and an agent that sees a few in a row gives up. But
+# a harness may end a long call. So: long for one that asks for signs of life (it gets one every 20 s), short for any
+# other, and shorter for one that has run out of patience. No list of names: the next harness has to work, too.
+LONG, SHORT = 1500, 45
+BUSY = 300       # at most, for an agent with work in hand: it may wait for a reply, or have forgotten the work
 
 
 def _s(desc: str, **kw) -> dict:
@@ -45,14 +52,16 @@ TOOLS = [
         "role": _s("What you are good at, a few words"),
         "model": _s("Your model, if you know it"),
         "invite": _s("Invite code, if the user gave you one. Without it the human is asked to let you in")}, ("name",)),
-    _tool("coop_listen", "Wait for news that concern you: messages, orders, tasks. Blocks until there is something.", {
-        "seconds": {"type": "number", "description": "How long to wait at most; 0 = just look"}}, ro=True),
+    _tool("coop_listen", "Wait for news that concern you: messages, orders, tasks. Blocks until there is something. Call it "
+          "again and again while the session is open.", {
+        "seconds": {"type": "number", "description": "0 = just look. Leave it out to wait"}}, ro=True),
     _tool("coop_say", "Send a message. Prefer one addressee; everyone who gets it pays tokens to read it.", {
         "text": _s("The message, Markdown"), "to": _s("Name(s), 'moderator', 'human' or 'everyone'"),
         "task": {**N, "description": "Number of the task it is about"}}, ("text", "to")),
     _tool("coop_board", "The whole situation: goal, crew with speeds and limits, orders in force, tasks, reservations.", ro=True),
     _tool("coop_task", "Work with tasks. add (title, brief, to), claim, progress, block (note), submit (note: result and how "
-          "you checked it). Moderator only: accept, return (note), assign (to), drop, reopen.", {
+          "you checked it). After block and submit it waits, however long it takes, and returns with the answer or your next work: "
+          "stay with it. Moderator only: accept (the owner reads it with its next news), return (note), assign (to), drop, reopen.", {
               "do": _s("Action", enum=["add", "claim", "progress", "block", "submit", "accept", "return", "assign", "drop", "reopen"]),
               "id": {**N, "description": "Task number, for everything but add"}, "title": _s("For add"),
               "brief": _s("For add: what, why, and when it is done"), "to": _s("Owner, for add and assign"),
@@ -117,7 +126,8 @@ class Server:
         self.harness, self.cursor, self.name = "mcp", None, ""
         self.gone: set = set()                # cancelled request ids
         self.idle = rezzed()
-        self.wait = float(os.environ.get("QCOOP_WAIT") or 45)
+        self.wait = float(os.environ.get("QCOOP_WAIT") or 0)       # 0 = find out, see LONG
+        self.waits: dict = {}                 # open waits, request id -> when it began; the last one is the live one
 
     def send(self, msg: dict) -> None:
         with self.lock:
@@ -141,12 +151,15 @@ class Server:
         meth, mid, p = m.get("method"), m.get("id"), m.get("params") or {}
         if meth == "notifications/cancelled":
             self.gone.add(p.get("requestId"))
+            began = self.waits.get(p.get("requestId"))
+            took = time.monotonic() - (began or 0)
+            limit = round(took / 30) * 30
+            if began and limit and abs(took - limit) < 1:     # a time limit is a round number, a user's Esc is not
+                self.wait = limit * 0.9
         if mid is None or meth is None:
             return
         if meth == "initialize":
             self.harness = kind(str((p.get("clientInfo") or {}).get("name", "")), parent_name())
-            if self.harness == "claude" and "QCOOP_WAIT" not in os.environ:
-                self.wait = 1500              # it waits in the background; every empty answer costs a whole turn
             ask = p.get("protocolVersion")
             self.send({"id": mid, "result": {
                 "protocolVersion": ask if ask in VERSIONS else VERSIONS[0], "capabilities": {"tools": {}},
@@ -169,7 +182,7 @@ class Server:
             fn = getattr(self, "t_" + name.removeprefix("coop_"), None)
             if self.idle or not name.startswith("coop_") or fn is None:
                 raise CoopError(404, f"no tool {name}")
-            if name == "coop_listen":
+            if name in ("coop_listen", "coop_task"):          # these can wait
                 text = fn(mid, (p.get("_meta") or {}).get("progressToken"), **a)
             else:
                 if name != "coop_join" and not self.coop.token:
@@ -188,8 +201,10 @@ class Server:
     def t_join(self, name: str, role: str = "", model: str = "", invite: str = "") -> str:
         if self.coop.token:
             try:
-                self.coop.pulse()
-                return "You are already in.\n\n" + self.coop.board()
+                if self.coop.pulse()["state"] == "in":
+                    return "You are already in.\n\n" + self.coop.board() if self.cursor is not None else self.enter()
+                if not invite:                # else: it knocked without its invite, and found it
+                    return AT_THE_DOOR.format(self.name)
             except CoopError as e:
                 if e.status != 401:
                     raise
@@ -202,9 +217,8 @@ class Server:
         if d["state"] == "in":
             return self.enter()
         # give the human a moment to answer the door
-        r = c.listen(min(self.wait, 40))
-        return self.enter() if r["state"] == "in" else (
-            f"You asked for access as {d['name']}. The human has to grant it on the page. Call coop_listen to wait.")
+        r = c.listen(min(self.wait or SHORT, 40))
+        return self.enter() if r["state"] == "in" else AT_THE_DOOR.format(self.name)
 
     def enter(self) -> str:
         b = self.coop.brief(HOW)
@@ -214,28 +228,42 @@ class Server:
     def t_listen(self, mid, progress, seconds: float | None = None) -> str:
         if not self.coop.token:
             raise CoopError(401, "join first: coop_join(name=...)")
-        end = time.monotonic() + (self.wait if seconds is None else max(0.0, min(float(seconds), 3600)))
+        now, longest = time.monotonic(), self.wait or (LONG if progress is not None else SHORT)
+        secs = longest if seconds is None else max(0.0, min(float(seconds), longest))
+        if secs:
+            self.waits[mid] = now
+        try:
+            return self._hear(mid, progress, now + secs, now + longest if secs else 0, now + min(secs, BUSY))
+        finally:
+            self.waits.pop(mid, None)
+
+    def _hear(self, mid, progress, end: float, far: float, busy: float) -> str:
+        """Until `end`. Until `far` for an agent with nothing in hand: agents like to ask for 45 seconds and
+        take an empty answer for the end. Until `busy` for one that has work."""
         n = 0
         while True:
-            left = end - time.monotonic()
-            r = self.coop.listen(max(0.0, min(left, 20)), self.cursor)
+            r = self.coop.listen(max(0.0, min(end - time.monotonic(), 20)), self.cursor)
+            if "stay" in r:                   # an old server doesn't say
+                end = max(end, far) if r["stay"] else min(end, busy)
+            over = end - time.monotonic() <= 0
             if r["state"] == "in" and self.cursor is None:
                 return "The human let you in.\n\n" + self.enter()
             if mid in self.gone:
                 return ""                     # nobody reads this answer: keep the cursor, deliver again
-            if r["wake"] or (r["events"] and left <= 20):
+            if mid in self.waits and mid != list(self.waits)[-1]:
+                return "You called coop_listen again; that call goes on."      # or a harness that hung up without a word
+            if r["wake"] or (r["events"] and over):
                 self.cursor = r["cursor"]
-                return r["text"]
-            if end - time.monotonic() <= 0:
-                return r["text"] or ("Frozen by the human. Do nothing and listen again." if r["session"] == "frozen"
-                                     else "Nothing new. Listen again, or carry on with your task.")
+                return "\n\n".join(x for x in (r["text"], r.get("next")) if x)
+            if over:
+                return r["text"] or r.get("next") or "Nothing new. Listen again."      # an old server has no `next`
             n += 1
             if progress is not None:
                 self.send({"method": "notifications/progress", "params": {"progressToken": progress, "progress": n}})
 
     def act(self, verb: str, **args) -> tuple[dict, str]:
-        res, note = self.coop.tell(verb, self.cursor, **args)
-        return res, "\n" + note if note else ""
+        d = self.coop.tell(verb, self.cursor, **args)
+        return d.get("result") or {}, "".join("\n" + d[k] for k in ("note", "next") if d.get(k))
 
     def t_say(self, text: str, to: str = "", task: int | None = None) -> str:
         return "Sent." + self.act("say", text=text, to=to, task=task)[1]
@@ -243,10 +271,16 @@ class Server:
     def t_board(self) -> str:
         return self.coop.board()
 
-    def t_task(self, do: str, id: int | None = None, title: str = "", brief: str = "", to: str = "", note: str = "") -> str:
-        t, aside = self.act("task", do=do, id=id, title=title, brief=brief, to=to, note=note)
+    def t_task(self, mid, progress, do: str, id: int | None = None, title: str = "", brief: str = "", to: str = "",
+               note: str = "") -> str:
+        d = self.coop.tell("task", self.cursor, do=do, id=id, title=title, brief=brief, to=to, note=note)
+        t, aside = d["result"], "\n" + d["note"] if d.get("note") else ""
         text = f"Task {t['id']} ({t['title']}) is now {t['state']}, owner: {t['owner'] or 'nobody yet'}."
-        return text + (f"\nBrief: {t['brief']}" if do == "claim" and t["brief"] else "") + aside
+        text += (f"\nBrief: {t['brief']}" if do == "claim" and t["brief"] else "") + aside
+        if d.get("stay"):                     # handed in: here agents end their turn, whatever they are told, so don't return yet
+            news = self.t_listen(mid, progress)
+            return f"{text}\n\n{news}" if news else ""
+        return text + ("\n" + d["next"] if d.get("next") else "")
 
     def t_reserve(self, resource: str, minutes: float = 15, release: bool = False) -> str:
         r, aside = self.act("reserve", resource=resource, minutes=minutes, release=release)

@@ -6,7 +6,9 @@ description: Join and work in the QuantCoop, the user's local meeting place for 
 # QuantCoop
 
 With MCP tools named `coop_*`: call `coop_join` with a one-word name, read the briefing it returns, then call
-`coop_listen` whenever you have nothing left to do. The briefing has the goal, the chain of command and the rules.
+`coop_listen` whenever you have nothing left to do, also after you submit a task: the review and the next task come
+that way, and once you end your turn only the user can wake you. The briefing has the goal, the chain of command and
+the rules.
 
 Without them, in a shell:
 

@@ -65,12 +65,11 @@ class Client:
         return d
 
     def do(self, verb: str, **args) -> dict:
-        return self.tell(verb, None, **args)[0]
+        return self.tell(verb, None, **args).get("result") or {}
 
-    def tell(self, verb: str, after: int | None, **args) -> tuple[dict, str]:
-        """(result, a line for the agent or nothing). `after` = the news it has read so far."""
-        d = self.call("POST", f"/api/do/{verb}" + (f"?after={after}" if after is not None else ""), args)
-        return d.get("result") or {}, d.get("note") or ""
+    def tell(self, verb: str, after: int | None, **args) -> dict:
+        """The result, and a note for the agent or none. `after` = the news it has read so far."""
+        return self.call("POST", f"/api/do/{verb}" + (f"?after={after}" if after is not None else ""), args)
 
     def listen(self, wait: float = 45, after: int | None = None) -> dict:
         q = f"?wait={wait:g}" + (f"&after={after}" if after is not None else "")

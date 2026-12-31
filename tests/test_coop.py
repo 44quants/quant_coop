@@ -264,10 +264,77 @@ def test_a_living_process_is_not_a_listening_agent(web, clock):
         clock.t += 20
         web.get("/api/pulse", b)
     assert not web.coop.robot_view("Codex")["away"]
-    assert say().startswith("Codex hasn't looked at the Grid for 7m")
+    assert say().startswith("Codex stopped listening 7m ago")       # nothing to do and not listening: its turn is over
     assert "last looked at the Grid 7m ago" in web.get("/api/board", a).json()["text"]
     web.listen(b)
     assert say() == "" and "last looked" not in web.get("/api/board", a).json()["text"]
+
+
+def test_an_invite_found_late_still_opens_the_door(web, monkeypatch):
+    from qcoop import client, mcp
+    monkeypatch.delenv("QCOOP_REZZED", raising=False)
+
+    def call(self, method, path, data=None, timeout=0):
+        r = web.c.request(method, path, json=data, headers={"Authorization": f"Bearer {self.token}"} if self.token else {})
+        if r.status_code >= 400:
+            raise client.CoopError(r.status_code, r.json()["detail"])
+        return r.json()
+    monkeypatch.setattr(client.Client, "call", call)
+    monkeypatch.setattr(mcp.Server, "measure", lambda _s: None)
+    monkeypatch.setattr(mcp, "SHORT", 0)
+    s, other = mcp.Server(), mcp.Server()
+    assert "has to grant it" in s.t_join("Qwen") == s.t_join("Qwen")
+    assert "Still at the door" in s.t_listen(1, None)
+    with pytest.raises(client.CoopError, match="at the door"):
+        other.t_join("Qwen")                                        # nobody takes a waiting agent's name...
+    with pytest.raises(client.CoopError, match="not valid"):
+        s.t_join("Qwen", invite="nonsense")
+    assert "HOW TO STAY IN TOUCH" in s.t_join("Qwen", invite=web.invite)        # ... without the human's invite
+    assert s.t_join("Qwen", invite=web.invite).startswith("You are already in")
+    other.t_join("Codex")
+    web.do(web.key, "admit", name="Codex")
+    assert "HOW TO STAY IN TOUCH" in other.t_join("Codex", invite=web.invite)   # let in meanwhile
+
+
+def test_an_agent_that_handed_in_its_work_is_told_to_stay(web, clock):
+    """One submitted and ended its turn, twice. The review came two minutes later and found nobody."""
+    a, b = web.robot("Claude"), web.robot("Qwen")
+    web.do(web.key, "appoint", name="Claude")
+    task = lambda key, do, **args: web.do(key, "task", do=do, **args).json()
+    look = lambda: web.listen(b, after=web.coop._top())
+    assert look()["text"] == "" and look()["stay"] and "call coop_listen" in look()["next"]
+    task(a, "add", title="audit", to="Qwen")
+    assert look()["next"] == "Nothing new. Task 1 is yours: claim it." and not look()["stay"]
+    assert "next" not in task(b, "claim", id=1)
+    assert look()["next"] == "Nothing new. Carry on with task 1." and not look()["stay"]
+    clock.t += 200
+    web.get("/api/pulse", b)
+    assert web.do(a, "say", text="how is it going?", to="Qwen").json()["note"] == ""       # busy for a while is normal
+    assert "next" not in web.do(b, "say", text="well", to="Claude").json()                  # it has work to go back to
+    board = lambda key: web.get("/api/board", key).json()["text"]
+    assert "coop_listen" not in board(b)
+    got = task(b, "submit", id=1, note="clean")
+    assert got["stay"] and got["next"].startswith("Task 1 waits for review.") and got["note"] == ""
+    assert "call coop_listen" in web.do(b, "say", text="by the way", to="Claude").json()["next"]
+    assert "waits for review" in board(b).splitlines()[-1] and "coop_listen" not in board(a)
+    assert "next" not in web.do(a, "say", text="fine", to="everyone").json()                # a moderator knows
+    cur = web.coop._top()
+    clock.t += 126
+    web.get("/api/pulse", b)
+    assert task(a, "accept", id=1)["note"].startswith("Qwen stopped listening 2m ago and may have ended its turn")
+    got = web.listen(b, after=cur)
+    assert not got["wake"] and got["stay"]                          # "accepted" isn't the end, and not worth a turn
+    task(a, "add", title="more", to="Qwen")
+    got = web.listen(b, after=cur)
+    assert got["wake"] and "accept" in got["text"] and got["next"] == "Task 2 is yours: claim it."
+    task(b, "claim", id=2)
+    task(a, "add", title="and more", to="Qwen")
+    assert not task(b, "submit", id=2, note="done")["stay"]         # there is other work in hand
+    web.do(web.key, "freeze", on=True)
+    assert look()["next"].startswith("Frozen") and not look()["stay"]
+    cur = web.coop._top()
+    web.do(web.key, "close")
+    assert web.listen(b, after=cur)["next"] == "" and "no need to listen" in look()["next"]
 
 
 def test_news_is_mentioned_once_it_waits(web):

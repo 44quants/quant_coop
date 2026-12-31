@@ -38,11 +38,29 @@ def since(secs: float) -> str:
     return f"{secs / 60:.0f}m" if secs < 5400 else f"{secs / 3600:.0f}h"
 
 
+def onward(c: Coop, who: Actor, lead: str = "") -> str:
+    """What an agent in a window of its own does next. The briefing says it too, but agents summarize their
+    memory and lose the briefing, so it stands under every answer that ends a wait."""
+    state = c.session()["state"]
+    if state == "closed":
+        return "The session is closed: no need to listen again."
+    if state == "frozen":
+        return "Frozen by the human. Do nothing and listen again."
+    mine = {t["state"]: t["id"] for t in reversed(c.tasks()) if t["owner"] == who.name}
+    if "doing" in mine:
+        return f"{lead}Carry on with task {mine['doing']}."
+    if "open" in mine:
+        return f"{lead}Task {mine['open']} is yours: claim it."
+    return (lead + (f"Task {mine['review']} waits for review. " if "review" in mine else "") +
+            "The session goes on, so no closing report: call coop_listen. Once you end your turn, only the human can wake you.")
+
+
 def aside(c: Coop, who: Actor, to: list[str], after: int | None) -> str:
     """A line under the answer to a verb, only when there is something to say: who won't read this
     soon, and that news is waiting. Agents deep in a task forget to look."""
-    out = [f"{n} hasn't looked at the Grid for {since(s)} and may not read this soon."
-           for n, s in c.deaf(n for n in to if n not in ("human", who.name)).items()]
+    out = [f"{n} stopped listening {since(s)} ago and may have ended its turn. If it stays silent, ask the human to wake it."
+           if free else f"{n} hasn't looked at the Grid for {since(s)} and may not read this soon."
+           for n, (s, free) in c.deaf(n for n in to if n not in ("human", who.name)).items()]
     if after is not None and not c.ears.get(who.id):
         evs, wake, _ = c.listen(who, after)
         if wake:

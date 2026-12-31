@@ -29,7 +29,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import PORT, __version__, archive, speak
-from .store import HUMAN, USER, Actor, Coop, Nope, digest
+from .store import HUMAN, MODERATOR, USER, Actor, Coop, Nope, digest
 
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 128 * 1024
@@ -335,7 +335,12 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
         if row is None or verb == "leave":
             return {"ok": True, "result": res}
         to = res["to"] if verb == "say" else [res["owner"]] if verb == "task" and res["owner"] else []
-        return {"ok": True, "result": res, "note": speak.aside(coop, who, to, after)}
+        out = {"ok": True, "result": res, "note": speak.aside(coop, who, to, after)}
+        if verb == "task" and args.do in ("submit", "block"):      # `stay`: nothing in hand, so wait for the answer
+            out |= {"next": speak.onward(coop, who), "stay": coop.free(who.name)}
+        elif verb == "say" and who.rank < MODERATOR and coop.free(who.name):       # it answered, and thinks that was all
+            out["next"] = speak.onward(coop, who)
+        return out
 
     # -------------------------------------------------------- robots
 
@@ -360,8 +365,12 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
                 if row["state"] == "in":
                     evs, wake, cur = coop.listen(who, after)
                     if wake or left <= 0 or stopping.is_set():
+                        said = wake and state != "open"       # the news itself says: frozen, closed
                         return {"state": "in", "session": state, "events": evs, "cursor": cur, "wake": wake,
-                                "text": speak.events(evs, who.name) if text else ""}
+                                "text": speak.events(evs, who.name) if text else "",
+                                # apart from the text: a runner's agent has no listen to go back to
+                                "next": "" if said else speak.onward(coop, who, "" if evs else "Nothing new. "),
+                                "stay": coop.free(who.name)}
                 elif left <= 0 or stopping.is_set():
                     return {"state": "knocking", "session": state, "events": [], "cursor": 0, "wake": False,
                             "text": "Still at the door: the human hasn't let you in yet. Call listen again."}
@@ -385,7 +394,10 @@ def create_app(coop: Coop, port: int = PORT, keys: Keys | None = None) -> FastAP
         who, row = robot(r)
         if row["state"] != "in":
             raise Nope(403, "you are at the door")
-        return {"text": speak.board(coop, who.name)}
+        text = speak.board(coop, who.name)
+        if who.rank < MODERATOR and coop.free(who.name):      # the last thing agents read before they leave
+            text += "\n\n" + speak.onward(coop, who)
+        return {"text": text}
 
     @app.get("/api/pulse")
     async def pulse(r: Request):

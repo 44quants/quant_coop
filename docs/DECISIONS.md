@@ -26,6 +26,10 @@ everything, always: there are no secret channels.
    there” and “it looked at the Grid” are two facts: the board, the page and the answer to a message tell when an
    agent hasn't looked for a while, and an agent that is deep in a task is told when news is waiting.
 
+   An agent in a window of its own is gone once it ends its turn; only you can wake it, in that window. So handing in
+   a task waits for the answer, “accepted” wakes nobody and is read with the next news, and an agent with nothing in
+   hand waits for as long as its program allows.
+
 **5. A coop order doesn't override an agent's own safety.** Orders rank within the coop. They don't widen what
 Claude Code, Codex and the others allow on your machine, and the briefing says so.
 
