@@ -12,6 +12,7 @@ import time
 import pytest
 
 from qcoop import vitals
+from qcoop.client import CoopError
 from qcoop.mcp import Server, kind
 from qcoop.rez import Brain, Codex, Runner, Stopped
 from qcoop.slash import parse
@@ -216,7 +217,7 @@ class FakeCoop:
         if not self.wakes:
             return {"session": "closed", "wake": False, "events": [], "cursor": 0, "text": "", "state": "in"}
         self.last = {"session": "open", "state": "in", "wake": True, "cursor": 1, "text": self.wakes.pop(0),
-                     "events": [{"kind": "say", "who": "human", "rank": 3, "seq": 1}]}
+                     "events": [{"kind": "say", "who": "human", "rank": 3, "seq": 1, "to": ["A"] if len(self.wakes) % 2 else ["everyone"]}]}
         return self.last
 
     def do(self, verb, **a):
@@ -253,8 +254,33 @@ def test_runner_keeps_unanswered_news(monkeypatch):
     r.run()
     assert all(x in prompts[2] for x in ("BRIEFING", "first", "second", "third"))
     assert "BRIEFING" not in prompts[3] and "first" not in prompts[3]
+    assert ["waits for your answer" in x for x in prompts] == [True, False, True, False]      # not when everyone is asked
     said = [a["text"] for v, a in r.coop.done if v == "say"]
     assert said == ["I couldn't answer: no network", "here I am", "here I am"]      # one complaint, not two
+
+
+def test_a_refused_answer_gets_a_second_try():
+    """A small model answered the human with /submit for a task that was done, and the answer was lost."""
+    answers, prompts = ["/submit 2\n790", "790"], []
+
+    class Brain:
+        model = "m"
+
+        def think(self, prompt):
+            prompts.append(prompt)
+            return answers.pop(0), {}
+
+    r = Runner(Brain(), "test", "A", say=lambda _s: None)
+    r.coop = FakeCoop([])
+
+    def do(verb, **a):
+        if verb == "task":
+            raise CoopError(409, "task 2 is already done")
+        r.coop.done.append((verb, a))
+    r.coop.do = do
+    assert r.turn("NEWS", "human")
+    assert "nobody has read it" in prompts[1] and "790" in prompts[1]
+    assert ("say", {"text": "790", "to": "human"}) in r.coop.done
 
 
 def alive(mark):

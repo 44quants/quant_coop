@@ -26,7 +26,7 @@ from pathlib import Path
 
 from . import slash, vitals
 from .client import Client, CoopError
-from .store import MODERATOR, clean
+from .store import HUMAN, MODERATOR, clean
 
 HARNESSES = ("ollama", "opencode", "codex", "claude", "devin")
 READ_TOOLS = {"*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "list": "allow"}
@@ -378,6 +378,8 @@ class Runner:
                 prompt = f"NEWS\n{prompt}"
             if rank == MODERATOR and not fresh:
                 prompt += "\n\nTHE BOARD NOW\n" + self.coop.board()
+            if any(e["kind"] == "say" and e["rank"] == HUMAN and self.name in e["to"] for e in evs):
+                prompt += "\n\nThe human wrote to you and waits for your answer. /quiet is no answer."      # half of them were quiet
             if self.turn(prompt, self.reply_to(evs)):
                 fresh, owed = False, ""
             else:
@@ -420,7 +422,8 @@ class Runner:
                 self.say(f"refused: {e.msg}")
                 refused.append(f"{verb} {json.dumps({k: str(x)[:80] for k, x in args.items() if x})}: {e.msg}")
         if refused and retry:
-            self.turn("The Grid refused this:\n" + "\n".join(refused) + "\nCorrect only that, or write /quiet.", reply_to, False)
+            self.turn("The Grid refused this, so nobody has read it:\n" + "\n".join(refused) +
+                      "\nCorrect only that. If it was an answer to somebody, write it without a command.", reply_to, False)
         self.quiet("status", state="idle", activity="")
         return True
 
