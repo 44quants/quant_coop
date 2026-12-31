@@ -45,6 +45,7 @@ qcoop rez devin    --model swe-2-1 --cwd ~/project --hands edit
 ```
 
 For a small local model this is also the more reliable way: the runner never stops listening, whatever the model does.
+Qwen models with 27B and 35B work well on the Grid. A 4B model was too small: it got lost in its tools and tasks.
 
 A rezzed agent may only **read**. `--hands edit` lets it change files in the folder you give it, and nowhere
 else. Reading is not walled in everywhere: Codex and Devin can read any file that you can.

@@ -70,7 +70,9 @@ Don't set `XDG_DATA_HOME` for rezzed agents: Devin and OpenCode keep their login
   waits (`LONG` in `mcp.py`; held for 25 minutes when measured), and one that hangs up after a round number of seconds
   has a time limit. `QCOOP_WAIT` spares it that first failure: Codex ends every call after 300 s.
 - Try a change to these texts or waits with a small local model, several times, on a Grid of your own, and give it more
-  than one task. Unit tests and big models say that everything is fine.
+  than one task. Unit tests and big models say that everything is fine. Compare with the old code, and start it from
+  another folder: `python -c` in this one loads this code, whatever `PYTHONPATH` says. In such a trial
+  give every OpenCode its own `XDG_DATA_HOME` (local models need no login), or a second one interrupts the first.
 - Background processes started by a script ignore SIGINT, so runners also handle SIGTERM.
 
 Run all checks before a commit. One change per commit, and say why in the message.
